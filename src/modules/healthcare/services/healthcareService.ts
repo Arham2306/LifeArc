@@ -1,5 +1,6 @@
 import type { CharacterProfile, LifeEvent, StatEffects } from '../../../types/game';
 import { applyEffects } from '../../character/services/statService';
+import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import { createId } from '../../../utils/id';
 import {
   CONDITION_PRIORITY,
@@ -27,6 +28,8 @@ export const CLOSED_HISTORY_CAP = 8;
 
 const CLOSURES = ['recovered', 'resolved', 'displaced'] as const;
 const TEMPORARY_LOWEST_FIRST: readonly ConditionId[] = ['cold', 'ankle', 'chest'];
+const PRISON_HEALTHCARE_LOCK =
+  'Outside doctors are unavailable while incarcerated. Use the prison infirmary in Crime & High Stakes.';
 
 export interface HealthcareResult {
   character: CharacterProfile;
@@ -274,6 +277,7 @@ export function consultDoctor(
   options?: DoctorConsultOptions,
 ): HealthcareResult {
   if (!character.isAlive) return fail(character, 'You cannot see a doctor.');
+  if (isCurrentlyIncarcerated(character)) return fail(character, PRISON_HEALTHCARE_LOCK);
   if (!Number.isInteger(character.age) || character.age < DOCTOR_MIN_AGE) {
     return fail(character, 'You can see a doctor from age 6.');
   }
@@ -402,6 +406,9 @@ function knownConcern(
 ): { ok: true; condition: ConditionRecord } | { ok: false; result: HealthcareResult } {
   if (!character.isAlive || !Number.isInteger(character.age)) {
     return { ok: false, result: fail(character, blocked) };
+  }
+  if (isCurrentlyIncarcerated(character)) {
+    return { ok: false, result: fail(character, PRISON_HEALTHCARE_LOCK) };
   }
   const existing = character.healthcare;
   if (existing && (!Array.isArray(existing.conditions) || !Array.isArray(existing.visits))) {

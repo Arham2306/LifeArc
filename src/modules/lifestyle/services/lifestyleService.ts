@@ -1,6 +1,7 @@
 import type { CharacterProfile, LifeEvent } from '../../../types/game';
 import { stampPlayerNetWorth } from '../../assets/services/assetService';
 import { applyEffects } from '../../character/services/statService';
+import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import { createId } from '../../../utils/id';
 import { activityOutcome, bookOutcome } from '../data/activityOutcomes';
 import { getPossessionListing } from '../data/possessionCatalog';
@@ -143,9 +144,12 @@ function commit(
   });
 }
 
-function requireAge(character: CharacterProfile): LifestyleResult | null {
+function requireLifestyleAccess(character: CharacterProfile): LifestyleResult | null {
   if (character.age < LIFESTYLE_MIN_AGE) {
     return fail(character, 'You can shop for this from age 16.');
+  }
+  if (isCurrentlyIncarcerated(character)) {
+    return fail(character, 'Shopping and hobbies are locked while incarcerated.');
   }
   return null;
 }
@@ -168,8 +172,8 @@ function schoolMusicYears(character: CharacterProfile): number {
 }
 
 export function buyPossession(character: CharacterProfile, catalogId: string): LifestyleResult {
-  const tooYoung = requireAge(character);
-  if (tooYoung) return tooYoung;
+  const denied = requireLifestyleAccess(character);
+  if (denied) return denied;
   const listing = getPossessionListing(catalogId);
   if (!listing) return fail(character, 'That item is not for sale.');
   const owned = validPossessions(character);
@@ -214,8 +218,8 @@ export function buyPossession(character: CharacterProfile, catalogId: string): L
 }
 
 export function replaceEquipment(character: CharacterProfile, upgradeCatalogId: string): LifestyleResult {
-  const tooYoung = requireAge(character);
-  if (tooYoung) return tooYoung;
+  const denied = requireLifestyleAccess(character);
+  if (denied) return denied;
   const upgrade = getPossessionListing(upgradeCatalogId);
   if (!upgrade || !upgrade.replaces) return fail(character, 'That item is not an upgrade.');
   const starter = validPossessions(character).find(
@@ -269,8 +273,8 @@ export function replaceEquipment(character: CharacterProfile, upgradeCatalogId: 
 }
 
 export function sellDurable(character: CharacterProfile, possessionId: string): LifestyleResult {
-  const tooYoung = requireAge(character);
-  if (tooYoung) return tooYoung;
+  const denied = requireLifestyleAccess(character);
+  if (denied) return denied;
   const item = validPossessions(character).find((entry) => entry.id === possessionId);
   if (!item) return fail(character, 'You do not own that.');
   if (item.kind !== 'durable' || item.status !== 'owned') {
@@ -299,8 +303,8 @@ export function sellDurable(character: CharacterProfile, possessionId: string): 
 }
 
 export function readBook(character: CharacterProfile, possessionId: string): LifestyleResult {
-  const tooYoung = requireAge(character);
-  if (tooYoung) return tooYoung;
+  const denied = requireLifestyleAccess(character);
+  if (denied) return denied;
   const item = validPossessions(character).find((entry) => entry.id === possessionId);
   if (!item || item.kind !== 'consumable') return fail(character, 'You do not have that book.');
   if (item.status === 'read') return fail(character, 'You already read this.');
@@ -330,8 +334,8 @@ export function readBook(character: CharacterProfile, possessionId: string): Lif
 }
 
 function performHobby(character: CharacterProfile, hobby: HobbyId): LifestyleResult {
-  const tooYoung = requireAge(character);
-  if (tooYoung) return tooYoung;
+  const denied = requireLifestyleAccess(character);
+  if (denied) return denied;
   const equipment = ownedEquipment(character, hobby);
   if (!equipment) return fail(character, 'You need the equipment first.');
   const current = hobbyRecord(character, hobby);

@@ -1,6 +1,7 @@
 import type { CharacterProfile, LifeEvent, StatEffects } from '../../../types/game';
 import { stampPlayerNetWorth } from '../../assets/services/assetService';
 import { applyEffects } from '../../character/services/statService';
+import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import { createId } from '../../../utils/id';
 import {
   getPetListing,
@@ -87,6 +88,12 @@ function spendableCash(character: CharacterProfile): number {
 
 function fail(character: CharacterProfile, reason: string): PetResult {
   return { character, ok: false, reason };
+}
+
+function prisonLock(character: CharacterProfile): PetResult | null {
+  return isCurrentlyIncarcerated(character)
+    ? fail(character, 'Pet care is locked while incarcerated.')
+    : null;
 }
 
 export function attachmentBand(attachment: number): AttachmentBand {
@@ -232,6 +239,8 @@ export function adoptPet(
   name: string,
 ): PetResult {
   if (character.age < PET_ADOPT_AGE) return fail(character, 'You can adopt a pet from age 16.');
+  const locked = prisonLock(character);
+  if (locked) return locked;
   const listing = getPetListing(speciesId);
   if (!listing) return fail(character, 'That animal is not at the shelter.');
   if (!TEMPERAMENTS.includes(temperament as PetTemperament)) return fail(character, 'Choose a temperament.');
@@ -272,6 +281,8 @@ export function adoptPet(
 }
 
 export function feedPet(character: CharacterProfile, petId: string): PetResult {
+  const locked = prisonLock(character);
+  if (locked) return locked;
   const pet = livingPet(character, petId);
   if (!pet) return fail(character, 'That pet is not in your home.');
   if (pet.lastFedAge === character.age) return fail(character, 'You already fed them this year.');
@@ -297,6 +308,8 @@ export function feedPet(character: CharacterProfile, petId: string): PetResult {
 }
 
 export function playWithPet(character: CharacterProfile, petId: string): PetResult {
+  const locked = prisonLock(character);
+  if (locked) return locked;
   const pet = livingPet(character, petId);
   if (!pet) return fail(character, 'That pet is not in your home.');
   if (pet.lastPlayedAge === character.age) return fail(character, 'You already played with them this year.');
@@ -325,6 +338,8 @@ function needsVet(pet: PetRecord): boolean {
 }
 
 export function visitVet(character: CharacterProfile, petId: string): PetResult {
+  const locked = prisonLock(character);
+  if (locked) return locked;
   const pet = livingPet(character, petId);
   if (!pet) return fail(character, 'That pet is not in your home.');
   if (pet.lastVetAge === character.age) return fail(character, 'Already seen the vet this year.');
@@ -350,6 +365,8 @@ export function visitVet(character: CharacterProfile, petId: string): PetResult 
 }
 
 export function rehomePet(character: CharacterProfile, petId: string): PetResult {
+  const locked = prisonLock(character);
+  if (locked) return locked;
   const pet = livingPet(character, petId);
   if (!pet) return fail(character, 'That pet is not in your home.');
 

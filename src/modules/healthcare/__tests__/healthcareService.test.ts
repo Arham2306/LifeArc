@@ -1,15 +1,20 @@
 import type { CharacterProfile } from '../../../types/game';
 import { calculatePlayerNetWorth } from '../../assets/services/assetService';
 import { createInitialCareerState } from '../../career/services/careerService';
+import { createEmptyCrimeState } from '../../crime/services/crimeSelectors';
 import { createInitialEducation } from '../../education/services/educationService';
 import {
   acquireForYear,
+  cancelEnrollment,
   CLOSED_HISTORY_CAP,
   CONSULT_PRICE,
   consultDoctor,
+  declineTreatment,
+  enrollCare,
   isValidCondition,
   openConditions,
   OPEN_CONDITION_CAP,
+  startTreatment,
   VISIT_HISTORY_CAP,
 } from '../services/healthcareService';
 import type { ConditionRecord } from '../types';
@@ -266,6 +271,42 @@ function testTooYoungIsRefused() {
   assert(acquireForYear([], 10, 5).length === 0, 'no concern is acquired before 6');
 }
 
+function testPrisonLocksOutsideHealthcare() {
+  const knownCold = concern('cold', 'known', 'known-cold');
+  const prisoner = character({
+    age: 25,
+    cash: 1000,
+    healthcare: { conditions: [knownCold], visits: [] },
+    crime: {
+      ...createEmptyCrimeState(),
+      prison: {
+        facilityName: 'State Prison',
+        securityLevel: 'medium',
+        chargeTitle: 'Robbery',
+        yearsTotal: 3,
+        yearsServed: 0,
+        yearsRemaining: 3,
+        behaviorScore: 70,
+        paroleEligibleAtServed: 1,
+        actionsTakenThisYear: 0,
+        lastActionAge: null,
+        lastProgressedAge: null,
+      },
+    },
+  });
+
+  const consult = consultDoctor(prisoner);
+  assert(!consult.ok && consult.reason?.toLowerCase().includes('incarcerated'), 'consultDoctor locked while incarcerated');
+  const start = startTreatment(prisoner, knownCold.id);
+  assert(!start.ok && start.reason?.toLowerCase().includes('incarcerated'), 'startTreatment locked while incarcerated');
+  const decline = declineTreatment(prisoner, knownCold.id);
+  assert(!decline.ok && decline.reason?.toLowerCase().includes('incarcerated'), 'declineTreatment locked while incarcerated');
+  const enroll = enrollCare(prisoner, knownCold.id);
+  assert(!enroll.ok && enroll.reason?.toLowerCase().includes('incarcerated'), 'enrollCare locked while incarcerated');
+  const cancel = cancelEnrollment(prisoner, knownCold.id);
+  assert(!cancel.ok && cancel.reason?.toLowerCase().includes('incarcerated'), 'cancelEnrollment locked while incarcerated');
+}
+
 function isPlain(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -280,3 +321,4 @@ testShortCashAndThePaidVisit();
 testSecondVisitSameYear();
 testHistoryCaps();
 testTooYoungIsRefused();
+testPrisonLocksOutsideHealthcare();

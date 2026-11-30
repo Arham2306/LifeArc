@@ -1,6 +1,6 @@
 import type { CharacterProfile, LifeEvent } from '../../../types/game';
 import { createId } from '../../../utils/id';
-import { evaluateFinancingEligibility } from '../../crime/services/crimeSelectors';
+import { evaluateFinancingEligibility, isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import {
   getTotalCdPrincipal,
   getTotalInvestmentsMarketValue,
@@ -142,6 +142,9 @@ export function purchaseProperty(
   if (!finiteNumber(character.age) || character.age < PROPERTY_PURCHASE_AGE) {
     return fail(character, 'Property purchases unlock at age 18.');
   }
+  if (isCurrentlyIncarcerated(character)) {
+    return fail(character, 'Buying property is locked while incarcerated.');
+  }
   const listing = getPropertyListing(catalogId);
   if (!listing) return fail(character, 'That listing is no longer available.');
   if (validProperties(character).length >= PROPERTY_PORTFOLIO_CAP) {
@@ -210,6 +213,9 @@ export function purchaseProperty(
 }
 
 export function sellProperty(character: CharacterProfile, propertyId: string): AssetTransactionResult {
+  if (isCurrentlyIncarcerated(character)) {
+    return fail(character, 'Selling property is locked while incarcerated.');
+  }
   const properties = rawProperties(character);
   const index = properties.findIndex(
     (entry) => isValidOwnedProperty(entry) && entry.id === propertyId

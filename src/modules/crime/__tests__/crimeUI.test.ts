@@ -209,6 +209,14 @@ function makeRecord(overrides: Partial<CrimeRecordEntry> = {}): CrimeRecordEntry
     imprisonedMenuHtml.includes('In Prison'),
     'Incarcerated character should see In Prison badge on Crime tile',
   );
+  assert(
+    imprisonedMenuHtml.includes('Unavailable while serving a prison sentence'),
+    'Incarcerated character should see Shopping & Lifestyle / Pets locked on MenuScreen',
+  );
+  assert(
+    imprisonedMenuHtml.includes('use the prison infirmary'),
+    'Incarcerated character should see Doctor & Healthcare locked on MenuScreen with infirmary hint',
+  );
 }
 
 // 2. All 8 crimes in catalog preview + eligibility categories

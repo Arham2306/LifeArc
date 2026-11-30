@@ -1,6 +1,7 @@
 import type { CharacterProfile } from '../../../types/game';
 import { calculatePlayerNetWorth } from '../../assets/services/assetService';
 import { createInitialCareerState } from '../../career/services/careerService';
+import { createEmptyCrimeState } from '../../crime/services/crimeSelectors';
 import { createInitialEducation } from '../../education/services/educationService';
 import { getPetListing, missedYearHealthLoss, PET_CATALOG, temperamentAttachmentGain } from '../data/petCatalog';
 import {
@@ -439,3 +440,37 @@ const untouched = playedOther.character.pets?.animals[0];
 const secondLiving = adoptPet(playedOther.character, 'pet_dog', 'playful', 'Ash');
 assert(secondLiving.ok, 'one living pet leaves a slot');
 assert(secondLiving.character.pets?.animals[0] === untouched, 'adopting another pet leaves the first record in place');
+
+const frailFreeHost = withPet(adoptPet(character({ cash: 2000 }), 'pet_dog', 'steady', 'Cedar').character, {
+  health: 40,
+});
+const cedarId = onlyPet(frailFreeHost).id;
+const jailedPetHost: CharacterProfile = {
+  ...frailFreeHost,
+  crime: {
+    ...createEmptyCrimeState(),
+    prison: {
+      facilityName: 'State Prison',
+      securityLevel: 'medium',
+      chargeTitle: 'Fraud',
+      yearsTotal: 2,
+      yearsServed: 0,
+      yearsRemaining: 2,
+      behaviorScore: 70,
+      paroleEligibleAtServed: 1,
+      actionsTakenThisYear: 0,
+      lastActionAge: null,
+      lastProgressedAge: null,
+    },
+  },
+};
+const blockedAdopt = adoptPet(jailedPetHost, 'pet_cat', 'playful', 'Fern');
+assert(!blockedAdopt.ok && blockedAdopt.reason?.toLowerCase().includes('incarcerated'), 'adoptPet locked while incarcerated');
+const blockedFeed = feedPet(jailedPetHost, cedarId);
+assert(!blockedFeed.ok && blockedFeed.reason?.toLowerCase().includes('incarcerated'), 'feedPet locked while incarcerated');
+const blockedPlay = playWithPet(jailedPetHost, cedarId);
+assert(!blockedPlay.ok && blockedPlay.reason?.toLowerCase().includes('incarcerated'), 'playWithPet locked while incarcerated');
+const blockedVet = visitVet(jailedPetHost, cedarId);
+assert(!blockedVet.ok && blockedVet.reason?.toLowerCase().includes('incarcerated'), 'visitVet locked while incarcerated');
+const blockedRehome = rehomePet(jailedPetHost, cedarId);
+assert(!blockedRehome.ok && blockedRehome.reason?.toLowerCase().includes('incarcerated'), 'rehomePet locked while incarcerated');

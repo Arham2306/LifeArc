@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Home,
   Landmark,
+  Lock,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { ApartmentLeasingSection } from '../../finance/components/ApartmentLeasi
 import { BankingView } from '../../finance/components/BankingView';
 import { InvestmentsView } from '../../finance/components/InvestmentsView';
 import { VehiclesView } from '../../finance/components/VehiclesView';
+import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import {
   estimateAnnualPassiveIncome,
   getActiveApartmentLease,
@@ -132,6 +134,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
   const financeState = getSanitizedFinanceState(character);
   const activeLease = getActiveApartmentLease(character);
   const housingSummary = getHousingSummary(character);
+  const incarcerated = isCurrentlyIncarcerated(character);
 
   const selectedOwned =
     selection?.kind === 'owned'
@@ -417,6 +420,12 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
             />
           ) : (
             <>
+              {incarcerated && (
+                <div className="rounded-2xl border-2 border-rose-800 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-900 flex items-center gap-2">
+                  <Lock className="w-4 h-4 flex-shrink-0" />
+                  <span>Buying and selling property is locked while incarcerated.</span>
+                </div>
+              )}
               {malformedCount > 0 && (
                 <p className="text-[10px] font-bold text-amber-800">
                   {malformedCount} saved record{malformedCount === 1 ? '' : 's'} could not be read
@@ -504,6 +513,7 @@ const AssetDetailSession: React.FC<{
   const [actionsDisabled, setActionsDisabled] = useState(false);
   const [confirmingSale, setConfirmingSale] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const incarcerated = isCurrentlyIncarcerated(character);
 
   const buy = (financing: 'cash' | 'mortgage') => {
     if (selection.kind !== 'listing') return;
@@ -576,7 +586,12 @@ const AssetDetailSession: React.FC<{
       owned={owned}
       imageSrc={listing ? propertyIllustration(listing.id) : null}
       cash={character.cash}
-      error={detailError}
+      error={
+        detailError ??
+        (incarcerated
+          ? 'Buying, selling, renting out, and renovating property is locked while incarcerated.'
+          : null)
+      }
       saleHousingWarning={saleHousingWarning}
       actionsDisabled={actionsDisabled}
       confirmingSale={confirmingSale}

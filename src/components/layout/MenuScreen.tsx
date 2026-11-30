@@ -70,6 +70,9 @@ export const MenuScreen: React.FC<MenuScreenProps> = ({
   const isCrimeIncarcerated = isCurrentlyIncarcerated(character);
   const isActivitiesUnlocked = character.age >= ACTIVITIES_MIN_AGE;
   const isActivitiesAccessible = isActivitiesUnlocked && !isCrimeIncarcerated;
+  const isLifestyleAccessible = isLifestyleUnlocked && !isCrimeIncarcerated;
+  const isPetsAccessible = isPetsUnlocked && !isCrimeIncarcerated;
+  const isHealthcareAccessible = isHealthcareUnlocked && !isCrimeIncarcerated;
   const isCrimePendingCourt = hasPendingCourtCase(character);
   const isCrimeOnProbation = isOnProbation(character);
   const hasPartner = hasActiveRomanticPartner(character);
@@ -172,37 +175,69 @@ export const MenuScreen: React.FC<MenuScreenProps> = ({
     {
       id: 'shopping',
       title: 'Shopping & Lifestyle',
-      subtitle: 'Books, games, and music',
+      subtitle:
+        isLifestyleUnlocked && isCrimeIncarcerated
+          ? 'Unavailable while serving a prison sentence'
+          : 'Books, games, and music',
       icon: <ShoppingBag className="w-5 h-5 stroke-[2.5] text-amber-950" />,
-      iconBg: isLifestyleUnlocked ? 'bg-amber-400' : 'bg-amber-300',
-      badgeLabel: isLifestyleUnlocked ? undefined : 'Age 16',
-      badgeVariant: isLifestyleUnlocked ? undefined : 'slate',
-      isAvailable: isLifestyleUnlocked,
-      onClick: isLifestyleUnlocked ? onOpenLifestyle : undefined,
+      iconBg: isLifestyleAccessible ? 'bg-amber-400' : 'bg-amber-300',
+      badgeLabel: !isLifestyleUnlocked
+        ? 'Age 16'
+        : isCrimeIncarcerated
+          ? 'In Prison'
+          : undefined,
+      badgeVariant: !isLifestyleUnlocked
+        ? 'slate'
+        : isCrimeIncarcerated
+          ? 'rose'
+          : undefined,
+      isAvailable: isLifestyleAccessible,
+      onClick: isLifestyleAccessible ? onOpenLifestyle : undefined,
     },
     {
       id: 'pets',
       title: 'Pets',
-      subtitle: 'A companion who stays.',
+      subtitle:
+        isPetsUnlocked && isCrimeIncarcerated
+          ? 'Unavailable while serving a prison sentence'
+          : 'A companion who stays.',
       icon: <PawPrint className="w-5 h-5 stroke-[2.5] text-orange-950" />,
-      iconBg: isPetsUnlocked ? 'bg-orange-400' : 'bg-orange-300',
-      badgeLabel: isPetsUnlocked ? undefined : 'Age 16',
-      badgeVariant: isPetsUnlocked ? undefined : 'slate',
-      isAvailable: isPetsUnlocked,
-      onClick: isPetsUnlocked ? onOpenPets : undefined,
+      iconBg: isPetsAccessible ? 'bg-orange-400' : 'bg-orange-300',
+      badgeLabel: !isPetsUnlocked
+        ? 'Age 16'
+        : isCrimeIncarcerated
+          ? 'In Prison'
+          : undefined,
+      badgeVariant: !isPetsUnlocked
+        ? 'slate'
+        : isCrimeIncarcerated
+          ? 'rose'
+          : undefined,
+      isAvailable: isPetsAccessible,
+      onClick: isPetsAccessible ? onOpenPets : undefined,
     },
     {
       id: 'health',
       title: 'Doctor & Healthcare',
-      subtitle: isHealthcareUnlocked
-        ? 'Routine checkups, condition diagnoses, and medical treatments'
-        : 'Unlocks at age 6 (Checkups, diagnoses, and medical treatments)',
+      subtitle: !isHealthcareUnlocked
+        ? 'Unlocks at age 6 (Checkups, diagnoses, and medical treatments)'
+        : isCrimeIncarcerated
+          ? 'Unavailable in prison — use the prison infirmary in Crime & High Stakes'
+          : 'Routine checkups, condition diagnoses, and medical treatments',
       icon: <Stethoscope className="w-5 h-5 stroke-[2.5] text-emerald-950" />,
-      iconBg: isHealthcareUnlocked ? 'bg-emerald-400' : 'bg-emerald-300',
-      badgeLabel: isHealthcareUnlocked ? undefined : 'Age 6',
-      badgeVariant: isHealthcareUnlocked ? undefined : 'slate',
-      isAvailable: isHealthcareUnlocked,
-      onClick: isHealthcareUnlocked ? onOpenHealthcare : undefined,
+      iconBg: isHealthcareAccessible ? 'bg-emerald-400' : 'bg-emerald-300',
+      badgeLabel: !isHealthcareUnlocked
+        ? 'Age 6'
+        : isCrimeIncarcerated
+          ? 'In Prison'
+          : undefined,
+      badgeVariant: !isHealthcareUnlocked
+        ? 'slate'
+        : isCrimeIncarcerated
+          ? 'rose'
+          : undefined,
+      isAvailable: isHealthcareAccessible,
+      onClick: isHealthcareAccessible ? onOpenHealthcare : undefined,
     },
     {
       id: 'activities',

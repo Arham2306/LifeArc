@@ -1,5 +1,6 @@
 import type { CharacterProfile } from '../../../types/game';
 import { createInitialCareerState } from '../../career/services/careerService';
+import { createEmptyCrimeState } from '../../crime/services/crimeSelectors';
 import { createInitialEducation } from '../../education/services/educationService';
 import { calculatePlayerNetWorth } from '../../assets/services/assetService';
 import { getPropertyListing } from '../../assets/data/propertyCatalog';
@@ -304,5 +305,31 @@ assert(lifestyleIllustrationId('computer_rig') === 'computer_rig', 'the rig has 
 assert(lifestyleIllustrationId('missing') === null, 'unknown items have no illustration');
 assert(getPossessionListing('instrument_piano')?.price === 1600, 'the piano keeps the approved price');
 assert(getPossessionListing('instrument_piano')?.replaces === 'instrument_keyboard', 'the piano replaces the keyboard');
+
+const prisonCrime = {
+  ...createEmptyCrimeState(),
+  prison: {
+    facilityName: 'State Prison',
+    securityLevel: 'medium' as const,
+    chargeTitle: 'Theft',
+    yearsTotal: 2,
+    yearsServed: 0,
+    yearsRemaining: 2,
+    behaviorScore: 70,
+    paroleEligibleAtServed: 1,
+    actionsTakenThisYear: 0,
+    lastActionAge: null,
+    lastProgressedAge: null,
+  },
+};
+const jailedBuyer = buyPossession(character({ age: 20, cash: 5000 }), 'computer_home').character;
+const incarceratedAdult = { ...jailedBuyer, crime: prisonCrime };
+const blockedBuy = buyPossession(incarceratedAdult, 'book_short_stories');
+assert(!blockedBuy.ok && blockedBuy.reason?.toLowerCase().includes('incarcerated'), 'buyPossession locked while incarcerated');
+const blockedGame = playGame(incarceratedAdult);
+assert(!blockedGame.ok && blockedGame.reason?.toLowerCase().includes('incarcerated'), 'playGame locked while incarcerated');
+const under16Prisoner = character({ age: 15, cash: 5000, crime: prisonCrime });
+const blockedUnder16 = buyPossession(under16Prisoner, 'book_short_stories');
+assert(!blockedUnder16.ok && blockedUnder16.reason === 'You can shop for this from age 16.', 'under-16 age check still precedes prison lock');
 
 console.log('lifestyleService tests passed');

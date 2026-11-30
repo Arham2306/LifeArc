@@ -812,4 +812,49 @@ console.log('--- MODULE 8.1 RESIDENTIAL PROPERTY ---');
   );
 }
 
+// 11. Incarceration locks real estate buy/sell while preserving non-prisoner control
+{
+  const prisonState = {
+    ...createEmptyCrimeState(),
+    prison: {
+      facilityName: 'State Prison',
+      securityLevel: 'medium' as const,
+      chargeTitle: 'Burglary',
+      yearsTotal: 2,
+      yearsServed: 0,
+      yearsRemaining: 2,
+      behaviorScore: 70,
+      paroleEligibleAtServed: 1,
+      actionsTakenThisYear: 0,
+      lastActionAge: null,
+      lastProgressedAge: null,
+    },
+  };
+  const prisoner = character({ cash: 100000, crime: prisonState });
+  const blockedBuy = purchaseProperty(prisoner, 'studio_austin_loft', 'cash');
+  assert(!blockedBuy.ok, 'purchaseProperty is locked while incarcerated');
+  assert(
+    Boolean(blockedBuy.reason?.toLowerCase().includes('incarcerated')),
+    'purchaseProperty lock reason mentions incarcerated'
+  );
+  assert(blockedBuy.character.cash === 100000, 'blocked buy leaves prisoner cash untouched');
+  assert(validProperties(blockedBuy.character).length === 0, 'blocked buy adds no property');
+
+  const freeControl = purchaseProperty(character({ cash: 100000 }), 'studio_austin_loft', 'cash');
+  assert(freeControl.ok, 'non-prisoner control purchase still succeeds');
+  const ownedPropId = validProperties(freeControl.character)[0].id;
+  const jailedOwner = { ...freeControl.character, crime: prisonState };
+  const blockedSell = sellProperty(jailedOwner, ownedPropId);
+  assert(!blockedSell.ok, 'sellProperty is locked while incarcerated');
+  assert(
+    Boolean(blockedSell.reason?.toLowerCase().includes('incarcerated')),
+    'sellProperty lock reason mentions incarcerated'
+  );
+  assert(
+    validProperties(blockedSell.character).length === 1 &&
+      blockedSell.character.cash === freeControl.character.cash,
+    'blocked sell preserves property ownership and cash'
+  );
+}
+
 console.log('✅ Module 8.1 residential property tests passed');

@@ -510,7 +510,9 @@ export default function App() {
                     onUpdateCharacter={handleUpdateCharacter}
                     onBackToMenu={() => setMenuView('hub')}
                   />
-                ) : menuView === 'lifestyle' && activeCharacter.age >= 16 ? (
+                ) : menuView === 'lifestyle' &&
+                  activeCharacter.age >= 16 &&
+                  !isCurrentlyIncarcerated(activeCharacter) ? (
                   <LifestyleScreen
                     character={activeCharacter}
                     onUpdateCharacter={handleUpdateCharacter}
@@ -524,7 +526,9 @@ export default function App() {
                     onUpdateCharacter={handleUpdateCharacter}
                     onBackToMenu={() => setMenuView('hub')}
                   />
-                ) : menuView === 'pets' && activeCharacter.age >= 16 ? (
+                ) : menuView === 'pets' &&
+                  activeCharacter.age >= 16 &&
+                  !isCurrentlyIncarcerated(activeCharacter) ? (
                   <PetsScreen
                     character={activeCharacter}
                     onUpdateCharacter={handleUpdateCharacter}
@@ -545,7 +549,9 @@ export default function App() {
                     onBackToMenu={() => setMenuView('hub')}
                     onOpenRelationships={() => setMenuView('relationships')}
                   />
-                ) : menuView === 'healthcare' && activeCharacter.age >= 6 ? (
+                ) : menuView === 'healthcare' &&
+                  activeCharacter.age >= 6 &&
+                  !isCurrentlyIncarcerated(activeCharacter) ? (
                   <HealthcareScreen
                     character={activeCharacter}
                     onUpdateCharacter={handleUpdateCharacter}
@@ -595,7 +601,10 @@ export default function App() {
                       }
                     }}
                     onOpenLifestyle={() => {
-                      if (activeCharacter.age >= 16) {
+                      if (
+                        activeCharacter.age >= 16 &&
+                        !isCurrentlyIncarcerated(activeCharacter)
+                      ) {
                         setMenuView('lifestyle');
                       }
                     }}
@@ -608,12 +617,18 @@ export default function App() {
                       }
                     }}
                     onOpenPets={() => {
-                      if (activeCharacter.age >= 16) {
+                      if (
+                        activeCharacter.age >= 16 &&
+                        !isCurrentlyIncarcerated(activeCharacter)
+                      ) {
                         setMenuView('pets');
                       }
                     }}
                     onOpenHealthcare={() => {
-                      if (activeCharacter.age >= 6) {
+                      if (
+                        activeCharacter.age >= 6 &&
+                        !isCurrentlyIncarcerated(activeCharacter)
+                      ) {
                         setMenuView('healthcare');
                       }
                     }}
