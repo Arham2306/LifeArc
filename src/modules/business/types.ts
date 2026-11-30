@@ -38,6 +38,7 @@ export interface BusinessActionCooldowns {
   bonusYear?: number;
   viralAdYear?: number;
   sponsorshipYear?: number;
+  branchOpenYear?: number;
 }
 
 export type ExecutiveActionType =

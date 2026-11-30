@@ -31,6 +31,7 @@ import {
   executeBusinessAction,
   exitBusiness,
   foundBusiness,
+  getBranchExpansionRequirements,
   injectCapitalIntoBusiness,
   payOffLoanEarly,
   rebrandBusiness,
@@ -218,6 +219,7 @@ export const BusinessScreen: React.FC<BusinessScreenProps> = ({
     const locations = business.locationsCount || 1;
     const equipTier = business.equipmentTier || 0;
     const hasAudit = business.hasAuditCompleted || false;
+    const branchReq = getBranchExpansionRequirements(business, currentYear);
 
     // Costs for current actions
     const retreatCost = Math.max(3000, 1200 * business.employeeCount);
@@ -812,24 +814,39 @@ export const BusinessScreen: React.FC<BusinessScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => handleRunAction('open_branch')}
-                  disabled={locations >= 5 || business.yearsInOperation < 1}
-                  className={`col-span-2 p-2.5 rounded-2xl border-2 border-slate-900 text-left transition-all flex items-center justify-between ${
-                    locations >= 5 || business.yearsInOperation < 1
+                  disabled={!branchReq.canExpand}
+                  className={`col-span-2 p-2.5 rounded-2xl border-2 border-slate-900 text-left transition-all flex items-center justify-between gap-2 ${
+                    !branchReq.canExpand
                       ? 'bg-slate-100 opacity-60 cursor-not-allowed'
                       : 'bg-white hover:bg-emerald-50 cursor-pointer shadow-[1.5px_2px_0_#0f172a]'
                   }`}
                 >
-                  <div>
-                    <div className="text-xs font-black text-slate-950">Open New Branch / Location</div>
-                    <div className="text-[10px] font-bold text-slate-500">
-                      {locations >= 5
-                        ? 'Max 5 locations reached'
-                        : business.yearsInOperation < 1
-                        ? 'Unlocked after 1 year in business'
-                        : `Launch Location #${locations + 1} (+40% Revenue)`}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-black text-slate-950">Open New Branch / Location</div>
+                      <span
+                        className={`text-[10px] font-black font-mono flex-shrink-0 ${
+                          branchReq.atMaxLocations || branchReq.usedThisYear
+                            ? 'text-slate-500'
+                            : business.treasury < branchReq.cost
+                              ? 'text-rose-700'
+                              : 'text-emerald-700'
+                        }`}
+                      >
+                        {branchReq.atMaxLocations
+                          ? 'Max'
+                          : branchReq.usedThisYear
+                            ? '1/Yr Done'
+                            : `$${branchReq.cost.toLocaleString()}`}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-500 mt-0.5 leading-snug">
+                      {branchReq.canExpand
+                        ? `Launch Location #${branchReq.nextLocationNumber} • $${branchReq.cost.toLocaleString()} (+40% Rev, -4% Morale, -3% Qlty)`
+                        : branchReq.reason}
                     </div>
                   </div>
-                  <Store className="w-4 h-4 text-emerald-700 stroke-[2.5]" />
+                  <Store className="w-4 h-4 text-emerald-700 stroke-[2.5] flex-shrink-0" />
                 </button>
               </div>
             </div>

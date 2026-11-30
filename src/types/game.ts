@@ -139,6 +139,7 @@ export interface ChildProfile {
   isAdopted: boolean;
   occupation: string; // "Infant", "Elementary School Student", etc.
   isAlive: boolean;
+  collegeTuitionStatus?: 'unrequested' | 'requested' | 'paid' | 'declined';
 }
 
 export interface PersonProfile {

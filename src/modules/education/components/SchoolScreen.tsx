@@ -14,6 +14,8 @@ import { SCHOOL_STAGE_CONFIG, getLetterGradeMeta } from '../data/schools'
 import { getTuitionFundingMeta, UNIVERSITY_YEAR_LABELS } from '../data/majors'
 import { getProfessionalSchoolById } from '../data/professionalSchools'
 import {
+  ACADEMIC_PREP_COST,
+  ACADEMIC_PREP_GRADE_CAP,
   STUDY_PACE_META,
   enrollInProfessionalSchool,
   enrollInUniversity,
@@ -25,8 +27,11 @@ import {
   performStudyHarder,
   practiceActivity,
   quitActivity,
+  repayStudentLoan,
   setStudyPace,
+  takeAcademicPrepCourse,
 } from '../services/educationService'
+import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors'
 import { CartoonCard } from '../../../components/ui/CartoonCard'
 import { CartoonButton } from '../../../components/ui/CartoonButton'
 import { Badge } from '../../../components/ui/Badge'
@@ -112,6 +117,14 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
   const hasProfessionalDegree = education.history.some(
     (h) => h.stage === 'professional_school' && h.status === 'graduated'
   );
+  const hasDismissal = education.history.some((h) => h.status === 'dismissed');
+  const hasHSDiploma = education.diplomas.some((d) =>
+    d.toLowerCase().includes('high school diploma')
+  );
+  const incarcerated = isCurrentlyIncarcerated(character);
+  const studentDebt = Math.max(0, Math.round(education.studentDebt ?? 0));
+  const prepDoneThisYear = education.lastPrepCourseAge === age;
+  const quarterLoanPay = Math.max(1, Math.min(studentDebt, Math.round(studentDebt * 0.25)));
 
   const handleStudyHarder = () => {
     if (!isActiveStudent || education.yearActions.studiedHard) return;
@@ -503,6 +516,8 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
               ? 'You have completed your specialized graduate or professional studies with a final academic average of '
               : hasUniversityDegree
               ? 'You have completed your higher education with a final academic average of '
+              : hasDismissal
+              ? 'You left your last higher-ed program without a degree. Your current academic standing is '
               : 'You have completed your compulsory K–12 education with a final grade average of '}
             <span className="font-black text-slate-900">
               {gradeMeta.letter} ({education.grades}%)
@@ -516,14 +531,19 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
                 {diploma}
               </Badge>
             ))}
+            {hasDismissal && !hasUniversityDegree && !hasProfessionalDegree && (
+              <Badge variant="rose" size="xs" icon={<AlertTriangle className="w-3 h-3" />}>
+                Academically Dismissed
+              </Badge>
+            )}
             {education.history.some((h) => h.status === 'expelled') && (
               <Badge variant="rose" size="xs" icon={<XCircle className="w-3 h-3" />}>
                 Expelled From Higher Ed
               </Badge>
             )}
-            {education.studentDebt > 0 && (
+            {studentDebt > 0 && (
               <Badge variant="amber" size="xs">
-                💳 Student Loan: ${education.studentDebt.toLocaleString()}
+                💳 Student Loan: ${studentDebt.toLocaleString()}
               </Badge>
             )}
           </div>
@@ -540,6 +560,40 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
                 >
                   Apply for University
                 </CartoonButton>
+              )}
+              {hasHSDiploma && education.grades < ACADEMIC_PREP_GRADE_CAP && (
+                <div className="rounded-xl border-2 border-slate-900 bg-white p-3 text-left flex flex-col gap-2 shadow-[1.5px_2px_0_#0f172a]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-950">
+                      📚 Academic Recovery &amp; Prep
+                    </span>
+                    <Badge variant="sky" size="xs">
+                      Up to {ACADEMIC_PREP_GRADE_CAP}% GPA
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-600 leading-snug">
+                    Rebuild your academic standing ({education.grades}% → up to {ACADEMIC_PREP_GRADE_CAP}%) once per year so dismissed or low-GPA records can qualify for university again.
+                  </p>
+                  <CartoonButton
+                    variant="amber"
+                    size="sm"
+                    fullWidth
+                    disabled={
+                      incarcerated ||
+                      prepDoneThisYear ||
+                      character.cash < ACADEMIC_PREP_COST
+                    }
+                    onClick={() => {
+                      const res = takeAcademicPrepCourse(character);
+                      if (res.ok) onUpdateCharacter(res.character);
+                      setOutcomeNotice(res.outcome);
+                    }}
+                  >
+                    {prepDoneThisYear
+                      ? 'Prep Course Completed This Year'
+                      : `Take Academic Prep Course ($${ACADEMIC_PREP_COST.toLocaleString()})`}
+                  </CartoonButton>
+                </div>
               )}
               <CartoonButton
                 variant={hasUniversityDegree ? 'purple' : 'white'}
@@ -568,6 +622,49 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
           <Badge variant="rose" size="xs" icon={<XCircle className="w-3 h-3" />}>
             No High School Diploma
           </Badge>
+        </CartoonCard>
+      )}
+
+      {/* Student Loan Repayment Card (accessible in any stage whenever studentDebt > 0) */}
+      {studentDebt > 0 && character.isAlive && (
+        <CartoonCard variant="amber" borderSize="sm" className="p-3.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-black text-slate-950">💳 Student Loan Balance</h3>
+            <Badge variant="amber" size="xs">
+              ${studentDebt.toLocaleString()} owed
+            </Badge>
+          </div>
+          <p className="text-[11px] font-bold text-slate-700 leading-snug">
+            Loans deduct automatically from paychecks when employed, or you can pay them down early using wallet cash (or in Assets &amp; Finance → Banking → Loans).
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <CartoonButton
+              variant="white"
+              size="sm"
+              fullWidth
+              disabled={incarcerated || character.cash < quarterLoanPay}
+              onClick={() => {
+                const res = repayStudentLoan(character, quarterLoanPay);
+                if (res.ok) onUpdateCharacter(res.character);
+                setOutcomeNotice(res.outcome);
+              }}
+            >
+              Pay ${quarterLoanPay.toLocaleString()}
+            </CartoonButton>
+            <CartoonButton
+              variant="emerald"
+              size="sm"
+              fullWidth
+              disabled={incarcerated || character.cash < studentDebt}
+              onClick={() => {
+                const res = repayStudentLoan(character, studentDebt);
+                if (res.ok) onUpdateCharacter(res.character);
+                setOutcomeNotice(res.outcome);
+              }}
+            >
+              Pay Off (${studentDebt.toLocaleString()})
+            </CartoonButton>
+          </div>
         </CartoonCard>
       )}
 

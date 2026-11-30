@@ -2037,3 +2037,82 @@ export const CHILDREN_EVENTS: LifeEventTemplate[] = [
     ],
   },
 ];
+
+/**
+ * Guaranteed prompt when a child turns 18 and enters university (excluded from random
+ * EVENT_POOL so siblings/twins are never blocked by the repeatable cooldown).
+ */
+export const CHILD_COLLEGE_TUITION_EVENT: LifeEventTemplate = {
+  id: 'child_college_tuition_request',
+  title: '{childFirstName} Needs College Tuition',
+  icon: '🎓',
+  category: 'relationship',
+  minAge: 18,
+  maxAge: 120,
+  weight: 10,
+  repeatable: true,
+  prisonCompatible: false,
+  requires: { minChildren: 1, childMinAge: 18, childMaxAge: 21 },
+  description:
+    'Your {childAge}-year-old {childRole}, {childFirstName}, was accepted into university and is asking if you can help cover college tuition.',
+  choices: [
+    {
+      id: 'pay_full_tuition',
+      label: 'Pay full tuition ($15,000)',
+      icon: '🎓',
+      minCash: 15000,
+      outcomes: [
+        {
+          message:
+            'You paid {childFirstName}\'s full $15,000 university tuition. {childPronounCap} hugged you tightly, thrilled to start college debt-free!',
+          effects: { cash: -15000, happiness: 14, karma: 6 },
+          childDelta: {
+            relationship: 22,
+            happiness: 16,
+            smarts: 8,
+            setTuitionStatus: 'paid',
+            setOccupation: 'University Student',
+          },
+        },
+      ],
+    },
+    {
+      id: 'help_partial_tuition',
+      label: 'Help partially ($5,000)',
+      icon: '💵',
+      minCash: 5000,
+      outcomes: [
+        {
+          message:
+            'You contributed $5,000 toward {childFirstName}\'s tuition. {childPronounCap} thanked you warmly and plans to cover the rest with part-time work and scholarships.',
+          effects: { cash: -5000, happiness: 7, karma: 3 },
+          childDelta: {
+            relationship: 10,
+            happiness: 8,
+            smarts: 4,
+            setTuitionStatus: 'paid',
+            setOccupation: 'University Student',
+          },
+        },
+      ],
+    },
+    {
+      id: 'refuse_tuition',
+      label: 'Refuse — let {childObjective} handle it',
+      icon: '🙅',
+      outcomes: [
+        {
+          message:
+            'You told {childFirstName} you cannot pay for college right now. {childPronounCap} looked disappointed but resolved to figure it out with student loans and a part-time job.',
+          effects: { happiness: -5 },
+          childDelta: {
+            relationship: -14,
+            happiness: -10,
+            setTuitionStatus: 'declined',
+            setOccupation: 'University Student',
+          },
+        },
+      ],
+    },
+  ],
+};

@@ -8,6 +8,7 @@ import { FindFriendModal } from './FindFriendModal';
 import { ChildDetailModal } from '../../romance/components/ChildDetailModal';
 import { ActionOutcomeModal } from '../../../components/ui/ActionOutcomeModal';
 import {
+  getChildAvatarEmoji,
   isPartnerProfile,
   performChildParentingAction,
   type ChildParentingAction,
@@ -357,7 +358,7 @@ export const RelationshipsScreen: React.FC<RelationshipsScreenProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-2xl border-2 border-slate-900 bg-amber-200 flex items-center justify-center text-2xl shadow-[1px_1px_0_#0f172a]">
-                    {child.gender === 'female' ? '👧' : '👦'}
+                    {getChildAvatarEmoji(child)}
                   </div>
                   <div className="flex flex-col">
                     <div className="flex items-center gap-1.5 flex-wrap">

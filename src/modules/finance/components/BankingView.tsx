@@ -14,6 +14,7 @@ import {
   evaluateFinancingEligibility,
   isCurrentlyIncarcerated,
 } from '../../crime/services/crimeSelectors';
+import { repayStudentLoan } from '../../education/services/educationService';
 import {
   CD_TIERS,
   MAX_ACTIVE_CDS,
@@ -71,6 +72,7 @@ export const BankingView: React.FC<BankingViewProps> = ({
 
   const incarcerated = isCurrentlyIncarcerated(character);
   const finance = getSanitizedFinanceState(character);
+  const studentDebt = Math.max(0, Math.round(character.education?.studentDebt ?? 0));
   const creditSummary = getPlayerCreditSummary(character);
   const annualPassive = estimateAnnualPassiveIncome(character);
   const parsedTransfer = Math.max(0, Math.round(Number(transferAmountInput) || 0));
@@ -122,7 +124,7 @@ export const BankingView: React.FC<BankingViewProps> = ({
               : 'bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
-          Personal Loans {finance.loans.length > 0 ? `(${finance.loans.length})` : ''}
+          Loans {finance.loans.length + (studentDebt > 0 ? 1 : 0) > 0 ? `(${finance.loans.length + (studentDebt > 0 ? 1 : 0)})` : ''}
         </button>
       </div>
 
@@ -512,6 +514,59 @@ export const BankingView: React.FC<BankingViewProps> = ({
               })
             )}
           </div>
+
+          {studentDebt > 0 && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black text-slate-950">Student Loans</h3>
+                <Badge variant="amber" size="xs">
+                  Bal {money(studentDebt)}
+                </Badge>
+              </div>
+              <div className="rounded-2xl border-2 border-slate-900 bg-white p-3 shadow-[2px_2px_0_#0f172a] flex flex-col gap-2">
+                <p className="text-[11px] font-bold text-slate-600 leading-snug">
+                  Pay down your student loan early from wallet cash, or repay automatically via paychecks while employed.
+                </p>
+                {(() => {
+                  const quarterStudentPay = Math.max(1, Math.min(studentDebt, Math.round(studentDebt * 0.25)));
+                  return (
+                    <div className="grid grid-cols-2 gap-2">
+                      <CartoonButton
+                        variant="white"
+                        size="sm"
+                        fullWidth
+                        disabled={incarcerated || character.cash < quarterStudentPay}
+                        onClick={() => {
+                          const res = repayStudentLoan(character, quarterStudentPay);
+                          applyResult(res.outcome.title, {
+                            ...res,
+                            message: res.outcome.message,
+                          });
+                        }}
+                      >
+                        Pay {money(quarterStudentPay)}
+                      </CartoonButton>
+                      <CartoonButton
+                        variant="emerald"
+                        size="sm"
+                        fullWidth
+                        disabled={incarcerated || character.cash < studentDebt}
+                        onClick={() => {
+                          const res = repayStudentLoan(character, studentDebt);
+                          applyResult(res.outcome.title, {
+                            ...res,
+                            message: res.outcome.message,
+                          });
+                        }}
+                      >
+                        Pay Off ({money(studentDebt)})
+                      </CartoonButton>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
 
           {/* Available Personal Loan Offers */}
           <div className="flex flex-col gap-2">

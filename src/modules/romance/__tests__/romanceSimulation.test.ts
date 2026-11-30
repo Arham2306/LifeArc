@@ -4,6 +4,7 @@ import { romanceService } from '../services/romanceService';
 import {
   canTryForBabyThisYear,
   evaluateFamilyPlanningEligibility,
+  getNaturalConceptionBlockReason,
   getTryForBabyAttemptsThisYear,
   recordTryForBabyAttempt,
   reproductionService,
@@ -391,6 +392,65 @@ const agedResetChar = ageUpCharacter(limitedChar);
 assert(agedResetChar.age === 27, 'Character aged to 27');
 assert(getTryForBabyAttemptsThisYear(agedResetChar) === 0, 'Try for a Baby count resets on Age Up');
 assert(canTryForBabyThisYear(agedResetChar) === true, 'Can try for a baby again at new age');
+
+// 7d-2. Biological age (>46) & viability guard prevent infinite click loop / zero counter bypass
+const olderWife = { ...wife, age: 47 };
+assert(
+  getNaturalConceptionBlockReason(limitedChar, wife) === null,
+  'getNaturalConceptionBlockReason returns null for viable 26yo married couple'
+);
+const overAgeWifeReason = getNaturalConceptionBlockReason(limitedChar, olderWife);
+assert(
+  overAgeWifeReason !== null && overAgeWifeReason.includes('46'),
+  'getNaturalConceptionBlockReason flags wife over 46'
+);
+const olderFemalePlayer = createMockCharacter({ gender: 'female', age: 47, cash: 30000 });
+const youngerHusband = { ...wife, gender: 'male' as const, age: 45 };
+const overAgePlayerReason = getNaturalConceptionBlockReason(olderFemalePlayer, youngerHusband);
+assert(
+  overAgePlayerReason !== null && overAgePlayerReason.includes('46'),
+  'getNaturalConceptionBlockReason flags female player over 46'
+);
+const sameSexReason = getNaturalConceptionBlockReason(maleChar, malePartner);
+assert(
+  sameSexReason !== null && sameSexReason.includes('IVF'),
+  'getNaturalConceptionBlockReason flags same-sex natural conception'
+);
+
+const overAgeTryRes = reproductionService.executeTryForBaby(agedResetChar, olderWife);
+assert(
+  overAgeTryRes.success === false &&
+    overAgeTryRes.conceptionOccurred === false &&
+    overAgeTryRes.notViable === true &&
+    overAgeTryRes.relationshipDelta === 0 &&
+    overAgeTryRes.romanceDelta === 0 &&
+    overAgeTryRes.happinessDelta === 0,
+  'executeTryForBaby over age 46 returns notViable=true with zero stat deltas'
+);
+
+// Verified Family Planning entrypoint (married, meets thresholds) tracks 3 attempts and blocks 4th
+const eligibleWife = {
+  ...wife,
+  romanticStage: 'married' as const,
+  relationship: 90,
+  romanceMeter: 90,
+  age: 26,
+};
+let fpChar = createMockCharacter({ gender: 'male', age: 26, cash: 30000, partner: eligibleWife });
+for (let attempt = 1; attempt <= TRY_FOR_BABY_MAX_PER_YEAR; attempt++) {
+  const fpTry = reproductionService.executeFamilyPlanningTryForBaby(fpChar, eligibleWife);
+  assert(fpTry.success === true, `Family planning try #${attempt} succeeds`);
+  fpChar = recordTryForBabyAttempt(fpChar, eligibleWife.id);
+  assert(
+    getTryForBabyAttemptsThisYear(fpChar) === attempt,
+    `Family planning try #${attempt} increments annual count to ${attempt}`
+  );
+}
+const fpFourth = reproductionService.executeFamilyPlanningTryForBaby(fpChar, eligibleWife);
+assert(
+  fpFourth.success === false && fpFourth.annualLimitReached === true,
+  'Family planning 4th attempt returns annualLimitReached=true'
+);
 console.log(`✅ Try for a Baby: Deliberate conception, already-pregnant block, 3x/age limit, Age Up reset, and viability guidance verified!`);
 
 const ivfRes = reproductionService.executeIVF(familyChar, wife);

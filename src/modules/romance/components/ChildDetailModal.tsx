@@ -4,6 +4,10 @@ import { Modal } from '../../../components/ui/Modal';
 import { CartoonButton } from '../../../components/ui/CartoonButton';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import type { ChildProfile } from '../../../types/game';
+import {
+  canPayChildCollegeTuition,
+  getChildAvatarEmoji,
+} from '../../relationships/services/relationshipService';
 
 interface ChildDetailModalProps {
   isOpen: boolean;
@@ -26,12 +30,19 @@ export const ChildDetailModal: React.FC<ChildDetailModalProps> = ({
   onGiveAllowance,
   onPayTuition,
 }) => {
+  const showPayTuition = canPayChildCollegeTuition(child);
+  const tuitionAlreadySupported =
+    !showPayTuition &&
+    child.collegeTuitionStatus === 'paid' &&
+    child.age >= 18 &&
+    child.age <= 21;
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title={`${child.firstName} ${child.lastName}`}
-      icon="👶"
+      icon={getChildAvatarEmoji(child)}
     >
       <div className="flex flex-col gap-3">
         <span className="text-[11px] font-bold text-slate-500">
@@ -81,7 +92,7 @@ export const ChildDetailModal: React.FC<ChildDetailModalProps> = ({
             onClick={onPraise}
           >
             <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>Praise & Encourage Child</span>
+            <span>{child.age >= 18 ? 'Praise & Encourage' : 'Praise & Encourage Child'}</span>
           </CartoonButton>
 
           <div className="grid grid-cols-2 gap-2">
@@ -103,7 +114,7 @@ export const ChildDetailModal: React.FC<ChildDetailModalProps> = ({
             </CartoonButton>
           </div>
 
-          {child.age >= 18 && (
+          {showPayTuition && (
             <CartoonButton
               variant="rose"
               size="sm"
@@ -112,6 +123,12 @@ export const ChildDetailModal: React.FC<ChildDetailModalProps> = ({
             >
               Pay College Tuition ($15,000)
             </CartoonButton>
+          )}
+
+          {tuitionAlreadySupported && (
+            <div className="px-3 py-2 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-emerald-900 text-xs font-black text-center">
+              🎓 College Tuition Supported
+            </div>
           )}
         </div>
 

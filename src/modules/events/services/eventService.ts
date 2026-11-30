@@ -1,6 +1,7 @@
 import type { CharacterProfile, ChildProfile, LifeEvent, LifeEventCategory, PersonProfile, StatEffects } from '../../../types/game'
 import type { EventChoice, EventOutcome, LifeEventTemplate, QueuedLifeEvent } from '../types'
 import { EVENT_POOL } from '../data'
+import { CHILD_COLLEGE_TUITION_EVENT } from '../data/childrenEvents'
 import { applyEffects } from '../../character/services/statService'
 import { WEALTH_META } from '../../character/services/familyService'
 import { getChildrenSelector } from '../../autonomy/services/npcRegistryService'
@@ -258,16 +259,28 @@ export function rollYearlyEventsForCharacter(
   const targetCount = determineYearlyEventTargetCount(character, options);
   if (targetCount <= 0) return [];
 
-  const eligible = getEligibleEvents(character, gameEventContextRegistry, options);
-  if (eligible.length === 0) return [];
+  const usedChildIds = new Set<string>();
+  const guaranteed: QueuedLifeEvent[] = [];
+  const incarcerated = Boolean(
+    options?.incarceratedThisYear ?? isCurrentlyIncarcerated(character)
+  );
+  if (!incarcerated) {
+    for (const child of getLivingChildrenList(character)) {
+      if (child.age >= 18 && child.age <= 21 && child.collegeTuitionStatus === 'requested') {
+        guaranteed.push({ template: CHILD_COLLEGE_TUITION_EVENT, boundChildId: child.id });
+        usedChildIds.add(child.id);
+      }
+    }
+  }
 
-  const finalCount = Math.min(targetCount, eligible.length);
+  const eligible = getEligibleEvents(character, gameEventContextRegistry, options);
+  const randomSlots = Math.max(0, targetCount - guaranteed.length);
+  const finalCount = Math.min(randomSlots, eligible.length);
   const context = buildEventContext(character, gameEventContextRegistry);
   const interactiveTitles = new Set(EVENT_POOL.map((event) => event.title));
   const selectedIds = new Set<string>();
   const categoryCounts: Partial<Record<LifeEventCategory, number>> = {};
-  const usedChildIds = new Set<string>();
-  const queued: QueuedLifeEvent[] = [];
+  const queued: QueuedLifeEvent[] = [...guaranteed];
 
   for (let i = 0; i < finalCount; i += 1) {
     const remaining = eligible.filter((event) => !selectedIds.has(event.id));
@@ -309,6 +322,19 @@ export function isQueuedEventStillValid(
   options?: EventEligibilityOptions,
 ): boolean {
   if (!character.isAlive) return false;
+  if (queued.template.id === CHILD_COLLEGE_TUITION_EVENT.id) {
+    const incarcerated = Boolean(
+      options?.incarceratedThisYear ?? isCurrentlyIncarcerated(character)
+    );
+    if (incarcerated) return false;
+    return getLivingChildrenList(character).some(
+      (c) =>
+        (!queued.boundChildId || c.id === queued.boundChildId) &&
+        c.age >= 18 &&
+        c.age <= 21 &&
+        c.collegeTuitionStatus === 'requested'
+    );
+  }
   const context = buildEventContext(character, gameEventContextRegistry);
   if (!isEventEligible(queued.template, character, context, options)) {
     return false;
@@ -441,6 +467,8 @@ export function resolveEventChoice(
               smarts: nextSmarts,
               health: nextHealth,
               looks: nextLooks,
+              ...(d.setTuitionStatus !== undefined ? { collegeTuitionStatus: d.setTuitionStatus } : {}),
+              ...(d.setOccupation !== undefined ? { occupation: d.setOccupation } : {}),
             }
           : c
       );

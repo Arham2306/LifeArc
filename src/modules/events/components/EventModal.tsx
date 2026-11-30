@@ -78,18 +78,25 @@ export const EventModal: React.FC<EventModalProps> = ({
       {showNextButton ? 'Next' : 'Continue'}
     </CartoonButton>
   ) : (
-    event.choices.map((choice) => (
-      <CartoonButton
-        key={choice.id}
-        variant="white"
-        size="md"
-        fullWidth
-        icon={<span className="text-base leading-none">{choice.icon}</span>}
-        onClick={() => onChoose(choice, boundPerson, effectiveBoundChild)}
-      >
-        {formatEventText(choice.label, character, boundPerson, effectiveBoundChild)}
-      </CartoonButton>
-    ))
+    event.choices.map((choice) => {
+      const cannotAfford = choice.minCash !== undefined && character.cash < choice.minCash;
+      const label = formatEventText(choice.label, character, boundPerson, effectiveBoundChild);
+      return (
+        <CartoonButton
+          key={choice.id}
+          variant="white"
+          size="md"
+          fullWidth
+          disabled={cannotAfford}
+          icon={<span className="text-base leading-none">{choice.icon}</span>}
+          onClick={() => onChoose(choice, boundPerson, effectiveBoundChild)}
+        >
+          {cannotAfford && choice.minCash !== undefined
+            ? `${label} (Need $${choice.minCash.toLocaleString()})`
+            : label}
+        </CartoonButton>
+      );
+    })
   );
 
   const childApplied = result?.childDeltaApplied;

@@ -1,15 +1,27 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { CharacterProfile, SiblingProfile, ChildProfile } from '../../../types/game';
 import { generateParents, generateSiblings, getSiblingOccupation } from '../../character/services/familyService';
 import { createInitialEducation } from '../../education/services/educationService';
 import { createInitialCareerState } from '../../career/services/careerService';
 import { ageUpCharacter } from '../../aging/services/agingService';
 import {
+  canPayChildCollegeTuition,
   executeSocialAction,
   findNewFriend,
+  getChildAvatarEmoji,
   hasPerformedActionThisYear,
   isPartnerProfile,
   performChildParentingAction,
 } from '../services/relationshipService';
+import { ChildDetailModal } from '../../romance/components/ChildDetailModal';
+import { EventModal } from '../../events/components/EventModal';
+import { CHILD_COLLEGE_TUITION_EVENT } from '../../events/data/childrenEvents';
+import {
+  isQueuedEventStillValid,
+  resolveEventChoice,
+  rollYearlyEventsForCharacter,
+} from '../../events/services/eventService';
 import { GIFT_CATALOG } from '../data/socialInteractions';
 
 function assert(condition: boolean, msg: string) {
@@ -420,8 +432,249 @@ assert(
     tuitionOk.character.cash === 5000 &&
     tuitionOk.character.stats.happiness === 70 &&
     tuitionOk.character.children![0].relationship === 100 &&
-    tuitionOk.character.children![0].occupation === 'College Graduate',
-  'performChildParentingAction pay_tuition deducts $15k, graduates child, and grants +20 parent happiness'
+    tuitionOk.character.children![0].occupation === 'College Graduate' &&
+    tuitionOk.character.children![0].collegeTuitionStatus === 'paid',
+  'performChildParentingAction pay_tuition deducts $15k, graduates child, sets paid status, and grants +20 parent happiness'
+);
+
+// Test 13: Child college tuition guards, age-appropriate avatars, and guaranteed age-18 tuition request popup
+const adultChild25: ChildProfile = {
+  id: 'child_adult_25',
+  firstName: 'Zoe',
+  lastName: 'Bennett',
+  age: 25,
+  gender: 'female',
+  relationship: 88,
+  smarts: 94,
+  looks: 85,
+  happiness: 100,
+  health: 95,
+  isAdopted: false,
+  occupation: 'Employed',
+  isAlive: true,
+};
+assert(!canPayChildCollegeTuition(adultChild25), 'canPayChildCollegeTuition rejects 25yo Employed child');
+assert(
+  !canPayChildCollegeTuition({ ...adultChild25, age: 22, occupation: 'University Student' }),
+  'canPayChildCollegeTuition rejects 22yo University Student'
+);
+assert(
+  !canPayChildCollegeTuition({ ...adultChild25, age: 19, occupation: 'College Graduate' }),
+  'canPayChildCollegeTuition rejects College Graduate child'
+);
+assert(
+  !canPayChildCollegeTuition({
+    ...adultChild25,
+    age: 18,
+    occupation: 'University Student',
+    collegeTuitionStatus: 'paid',
+  }),
+  'canPayChildCollegeTuition rejects already-paid 18yo child'
+);
+assert(
+  canPayChildCollegeTuition({
+    ...adultChild25,
+    age: 18,
+    occupation: 'University Student',
+    collegeTuitionStatus: 'requested',
+  }),
+  'canPayChildCollegeTuition allows 18yo University Student with requested tuition'
+);
+assert(
+  canPayChildCollegeTuition({
+    ...adultChild25,
+    age: 19,
+    occupation: 'University Student',
+    collegeTuitionStatus: 'declined',
+  }),
+  'canPayChildCollegeTuition allows 19yo University Student whose initial request was declined'
+);
+
+assert(getChildAvatarEmoji({ age: 2, gender: 'female' }) === '👶', '2yo uses baby avatar');
+assert(getChildAvatarEmoji({ age: 9, gender: 'female' }) === '👧', '9yo girl uses girl avatar');
+assert(getChildAvatarEmoji({ age: 15, gender: 'male' }) === '🧑', '15yo uses teen avatar');
+assert(getChildAvatarEmoji({ age: 25, gender: 'female' }) === '👩', '25yo female uses adult woman avatar');
+assert(getChildAvatarEmoji({ age: 25, gender: 'male' }) === '👨', '25yo male uses adult man avatar');
+
+const adultTuitionAttempt = performChildParentingAction(
+  createMockCharacter({ age: 48, cash: 50000, children: [adultChild25] }),
+  adultChild25.id,
+  'pay_tuition'
+);
+assert(
+  !adultTuitionAttempt.succeeded && adultTuitionAttempt.character.cash === 50000,
+  'performChildParentingAction refuses pay_tuition for 25yo Employed child without deducting cash'
+);
+
+const adultModalHtml = renderToStaticMarkup(
+  React.createElement(ChildDetailModal, {
+    isOpen: true,
+    onClose: () => {},
+    child: adultChild25,
+    playerCash: 50000,
+    onSpendTime: () => {},
+    onPraise: () => {},
+    onGiveAllowance: () => {},
+    onPayTuition: () => {},
+  })
+);
+assert(
+  !adultModalHtml.includes('Pay College Tuition') &&
+    !adultModalHtml.includes('👶') &&
+    adultModalHtml.includes('👩') &&
+    adultModalHtml.includes('Praise &amp; Encourage') &&
+    !adultModalHtml.includes('Praise &amp; Encourage Child'),
+  'ChildDetailModal hides tuition button and baby icon for 25yo Employed child'
+);
+
+const collegeModalHtml = renderToStaticMarkup(
+  React.createElement(ChildDetailModal, {
+    isOpen: true,
+    onClose: () => {},
+    child: {
+      ...adultChild25,
+      age: 18,
+      occupation: 'University Student',
+      collegeTuitionStatus: 'requested',
+    },
+    playerCash: 50000,
+    onSpendTime: () => {},
+    onPraise: () => {},
+    onGiveAllowance: () => {},
+    onPayTuition: () => {},
+  })
+);
+assert(
+  collegeModalHtml.includes('Pay College Tuition ($15,000)'),
+  'ChildDetailModal shows Pay College Tuition button for 18yo University Student awaiting support'
+);
+
+const paidModalHtml = renderToStaticMarkup(
+  React.createElement(ChildDetailModal, {
+    isOpen: true,
+    onClose: () => {},
+    child: {
+      ...adultChild25,
+      age: 19,
+      occupation: 'University Student',
+      collegeTuitionStatus: 'paid',
+    },
+    playerCash: 50000,
+    onSpendTime: () => {},
+    onPraise: () => {},
+    onGiveAllowance: () => {},
+    onPayTuition: () => {},
+  })
+);
+assert(
+  !paidModalHtml.includes('Pay College Tuition ($15,000)') &&
+    paidModalHtml.includes('College Tuition Supported'),
+  'ChildDetailModal replaces tuition button with supported pill once tuition is covered'
+);
+
+// Age-Up -> Guaranteed Tuition Request Event Lifecycle (single child & twins)
+const teenChild17: ChildProfile = {
+  ...adultChild25,
+  id: 'child_teen_17',
+  firstName: 'Maya',
+  age: 17,
+  smarts: 72,
+  occupation: 'High School Student',
+};
+const twinChild17: ChildProfile = {
+  ...adultChild25,
+  id: 'child_twin_17',
+  firstName: 'Liam',
+  gender: 'male',
+  age: 17,
+  smarts: 65,
+  occupation: 'High School Student',
+};
+const parentAt40 = createMockCharacter({
+  age: 40,
+  cash: 25000,
+  occupation: 'Software Engineer',
+  children: [teenChild17, twinChild17],
+});
+const agedTo41 = ageUpCharacter(parentAt40);
+assert(
+  agedTo41.children![0].age === 18 &&
+    agedTo41.children![0].occupation === 'University Student' &&
+    agedTo41.children![0].collegeTuitionStatus === 'requested' &&
+    agedTo41.children![1].occupation === 'University Student' &&
+    agedTo41.children![1].collegeTuitionStatus === 'requested',
+  'ageUpCharacter transitions smart 17yo High School Students to 18yo University Students requesting tuition'
+);
+
+const rolledTuitionQueue = rollYearlyEventsForCharacter(agedTo41, { rng: () => 0.5 });
+const tuitionEvents = rolledTuitionQueue.filter(
+  (q) => q.template.id === CHILD_COLLEGE_TUITION_EVENT.id
+);
+assert(
+  tuitionEvents.length === 2 &&
+    tuitionEvents[0].boundChildId === teenChild17.id &&
+    tuitionEvents[1].boundChildId === twinChild17.id,
+  'rollYearlyEventsForCharacter queues guaranteed college tuition popup for each twin turning 18'
+);
+assert(
+  isQueuedEventStillValid(agedTo41, tuitionEvents[0]),
+  'isQueuedEventStillValid returns true before tuition request is answered'
+);
+
+const payFullChoice = CHILD_COLLEGE_TUITION_EVENT.choices.find((c) => c.id === 'pay_full_tuition')!;
+const paidOutcome = resolveEventChoice(
+  agedTo41,
+  CHILD_COLLEGE_TUITION_EVENT,
+  payFullChoice,
+  undefined,
+  agedTo41.children![0]
+);
+assert(
+  paidOutcome.character.cash === 10000 &&
+    paidOutcome.character.children![0].collegeTuitionStatus === 'paid' &&
+    paidOutcome.character.children![0].relationship === 100 &&
+    !isQueuedEventStillValid(paidOutcome.character, tuitionEvents[0]),
+  'Resolving pay_full_tuition deducts $15k, marks paid, boosts child bond, and invalidates duplicate popup'
+);
+
+const refuseChoice = CHILD_COLLEGE_TUITION_EVENT.choices.find((c) => c.id === 'refuse_tuition')!;
+const refusedOutcome = resolveEventChoice(
+  paidOutcome.character,
+  CHILD_COLLEGE_TUITION_EVENT,
+  refuseChoice,
+  undefined,
+  paidOutcome.character.children![1]
+);
+assert(
+  refusedOutcome.character.cash === 10000 &&
+    refusedOutcome.character.children![1].collegeTuitionStatus === 'declined' &&
+    refusedOutcome.character.children![1].relationship === 74 &&
+    !isQueuedEventStillValid(refusedOutcome.character, tuitionEvents[1]),
+  'Resolving refuse_tuition marks declined, reduces bond, and does not charge cash'
+);
+
+const nextYearQueue = rollYearlyEventsForCharacter(refusedOutcome.character, { rng: () => 0.5 });
+assert(
+  !nextYearQueue.some((q) => q.template.id === CHILD_COLLEGE_TUITION_EVENT.id),
+  'Answered tuition requests do not re-trigger in future rolls'
+);
+
+const brokeEventModalHtml = renderToStaticMarkup(
+  React.createElement(EventModal, {
+    event: CHILD_COLLEGE_TUITION_EVENT,
+    character: { ...agedTo41, cash: 2000 },
+    boundChild: agedTo41.children![0],
+    result: null,
+    onChoose: () => {},
+    onContinue: () => {},
+  })
+);
+assert(
+  brokeEventModalHtml.includes('disabled=""') &&
+    brokeEventModalHtml.includes('Need $15,000') &&
+    brokeEventModalHtml.includes('Need $5,000') &&
+    brokeEventModalHtml.includes('Refuse — let her handle it'),
+  'EventModal disables unaffordable $15k/$5k tuition buttons when broke while keeping Refuse enabled'
 );
 
 console.log('--- ALL MODULE 6 RELATIONSHIPS & SOCIAL HUB TESTS PASSED PERFECTLY! ---');

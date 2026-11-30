@@ -1068,6 +1068,74 @@ export interface BusinessActionParams {
   newSalary?: number;
 }
 
+export const MAX_BUSINESS_LOCATIONS = 5;
+
+export interface BranchExpansionRequirements {
+  canExpand: boolean;
+  nextLocationNumber: number;
+  cost: number;
+  minYearsInOperation: number;
+  minBrandReputation: number;
+  minQualityScore: number;
+  minEquipmentTier: number;
+  usedThisYear: boolean;
+  atMaxLocations: boolean;
+  reason?: string;
+}
+
+export function getBranchExpansionRequirements(
+  business: ActiveBusinessProfile,
+  currentYear: number
+): BranchExpansionRequirements {
+  const currentLocs = Math.max(1, business.locationsCount || 1);
+  const atMaxLocations = currentLocs >= MAX_BUSINESS_LOCATIONS;
+  const usedThisYear = business.actionCooldowns?.branchOpenYear === currentYear;
+  const minYearsInOperation = currentLocs;
+  const minBrandReputation = 55 + (currentLocs - 1) * 7;
+  const minQualityScore = 60 + (currentLocs - 1) * 7;
+  const minEquipmentTier = currentLocs >= 4 ? 2 : currentLocs >= 3 ? 1 : 0;
+
+  const template = getBusinessTemplateById(business.templateId);
+  const seedBase = template?.minSeedCapital || 50000;
+  const multipliers = [0.6, 1.0, 1.5, 2.2];
+  const multiplier = multipliers[Math.min(multipliers.length - 1, currentLocs - 1)];
+  const cost = Math.max(
+    Math.round(seedBase * multiplier),
+    Math.round((business.lastFiscalReport?.grossRevenue || 0) * 0.25)
+  );
+  const nextLocationNumber = Math.min(MAX_BUSINESS_LOCATIONS, currentLocs + 1);
+
+  let reason: string | undefined;
+  if (atMaxLocations) {
+    reason = `You have reached the maximum of ${MAX_BUSINESS_LOCATIONS} regional branch locations!`;
+  } else if (usedThisYear) {
+    reason = 'You already opened a new branch this fiscal year. Stabilize operations and try again next year.';
+  } else if (business.yearsInOperation < minYearsInOperation) {
+    reason = `Requires at least ${minYearsInOperation} full ${minYearsInOperation === 1 ? 'year' : 'years'} in business before opening Location #${nextLocationNumber}.`;
+  } else if ((business.equipmentTier || 0) < minEquipmentTier) {
+    reason = `Requires Tier ${minEquipmentTier} Tech Upgrade before expanding to Location #${nextLocationNumber}.`;
+  } else if (business.brandReputation < minBrandReputation) {
+    reason = `Requires ${minBrandReputation}%+ Brand Reputation to open Location #${nextLocationNumber} (currently ${business.brandReputation}%).`;
+  } else if (business.qualityScore < minQualityScore) {
+    reason = `Requires ${minQualityScore}%+ Quality Score to open Location #${nextLocationNumber} (currently ${business.qualityScore}%).`;
+  } else if (business.treasury < cost) {
+    reason = `Requires $${cost.toLocaleString()} in corporate treasury to open Location #${nextLocationNumber}.`;
+  }
+
+  return {
+    canExpand: reason === undefined,
+    nextLocationNumber,
+    cost,
+    minYearsInOperation,
+    minBrandReputation,
+    minQualityScore,
+    minEquipmentTier,
+    usedThisYear,
+    atMaxLocations,
+    reason,
+  };
+}
+
 export interface BusinessActionResult {
   business: ActiveBusinessProfile;
   character: CharacterProfile;
@@ -1366,47 +1434,33 @@ export function executeBusinessAction(
 
   // 9. Open New Branch / Location
   if (actionType === 'open_branch') {
-    const currentLocs = business.locationsCount || 1;
-    if (currentLocs >= 5) {
+    const req = getBranchExpansionRequirements(business, currentYear);
+    if (!req.canExpand) {
       return {
         business,
         character,
         success: false,
-        message: 'You have reached the maximum of 5 regional branch locations!',
+        message: req.reason || 'Branch expansion requirements not met.',
       };
     }
-    if (business.yearsInOperation < 1) {
-      return {
-        business,
-        character,
-        success: false,
-        message: 'Requires at least 1 full year in business before opening a second branch.',
-      };
-    }
-    const template = getBusinessTemplateById(business.templateId);
-    const cost = Math.round((template?.minSeedCapital || 50000) * 0.60);
-    if (business.treasury < cost) {
-      return {
-        business,
-        character,
-        success: false,
-        message: `Requires $${cost.toLocaleString()} in corporate treasury to open branch #${currentLocs + 1}.`,
-      };
-    }
+    const currentLocs = Math.max(1, business.locationsCount || 1);
     const addedStaff = Math.max(2, Math.round(business.employeeCount / currentLocs));
     const newLocs = currentLocs + 1;
     const updatedBiz: ActiveBusinessProfile = {
       ...business,
-      treasury: business.treasury - cost,
+      treasury: business.treasury - req.cost,
       locationsCount: newLocs,
       employeeCount: business.employeeCount + addedStaff,
       valuation: Math.round(business.valuation * 1.30),
+      morale: clamp(business.morale - 4),
+      qualityScore: clamp(business.qualityScore - 3),
+      actionCooldowns: { ...cooldowns, branchOpenYear: currentYear },
     };
     return {
       business: updatedBiz,
       character: { ...character, business: updatedBiz },
       success: true,
-      message: `Grand opening! Location #${newLocs} of ${business.name} is officially operational! Base revenue expanded by +40%.`,
+      message: `Grand opening! Location #${newLocs} of ${business.name} launched for $${req.cost.toLocaleString()} (+40% Revenue, +${addedStaff} staff, -4% Morale, -3% Quality).`,
     };
   }
 

@@ -1,5 +1,6 @@
 import type {
   CharacterProfile,
+  ChildProfile,
   FamilyWealth,
   LifeEvent,
   PersonProfile,
@@ -595,6 +596,23 @@ export interface ChildParentingResult {
 
 const COLLEGE_TUITION_COST = 15000;
 
+/** Returns true only when a child is college age (18–21) and still eligible for tuition support. */
+export function canPayChildCollegeTuition(child: ChildProfile): boolean {
+  if (!child.isAlive) return false;
+  if (child.age < 18 || child.age > 21) return false;
+  if (child.collegeTuitionStatus === 'paid') return false;
+  if (child.occupation === 'College Graduate' || child.occupation === 'Employed') return false;
+  return true;
+}
+
+/** Returns an age- and gender-appropriate avatar emoji for a child profile. */
+export function getChildAvatarEmoji(child: Pick<ChildProfile, 'age' | 'gender'>): string {
+  if (child.age <= 3) return '👶';
+  if (child.age <= 12) return child.gender === 'female' ? '👧' : '👦';
+  if (child.age <= 17) return '🧑';
+  return child.gender === 'female' ? '👩' : '👨';
+}
+
 /**
  * Applies a child parenting interaction (`spend_time`, `praise`, `allowance`, `pay_tuition`)
  * consistently for both RelationshipsScreen and RomanceScreen.
@@ -762,6 +780,16 @@ export function performChildParentingAction(
   }
 
   // pay_tuition
+  if (!canPayChildCollegeTuition(child)) {
+    return {
+      succeeded: false,
+      character,
+      title: 'Tuition Not Needed',
+      message: `${child.firstName} does not currently need college tuition support.`,
+      icon: '🎓',
+      deltas: {},
+    };
+  }
   if (character.cash < COLLEGE_TUITION_COST) {
     return {
       succeeded: false,
@@ -778,6 +806,7 @@ export function performChildParentingAction(
           ...c,
           relationship: 100,
           occupation: 'College Graduate',
+          collegeTuitionStatus: 'paid' as const,
         }
       : c
   );

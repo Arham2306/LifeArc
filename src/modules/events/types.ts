@@ -68,6 +68,8 @@ export interface ChildStatEffects {
   smarts?: number;
   health?: number;
   looks?: number;
+  setTuitionStatus?: 'paid' | 'declined';
+  setOccupation?: string;
 }
 
 /** One possible result of picking a choice. Multiple outcomes = random result. */
@@ -98,6 +100,7 @@ export interface EventChoice {
   id: string;
   label: string;
   icon: string;
+  minCash?: number;
   outcomes: EventOutcome[];
 }
 

@@ -192,6 +192,8 @@ export interface EducationProfile {
   academicProbationYears?: number;
   /** True after a 1-year grace warning when grades drop below scholarship upkeep requirements. */
   scholarshipWarningIssued?: boolean;
+  /** Player age when the last Academic Prep Course was completed (yearly cap). */
+  lastPrepCourseAge?: number | null;
 }
 
 export type SchoolMilestoneType =
@@ -200,7 +202,10 @@ export type SchoolMilestoneType =
   | 'high_school'
   | 'high_school_graduation'
   | 'university_graduation'
-  | 'professional_graduation';
+  | 'professional_graduation'
+  | 'academic_probation'
+  | 'university_dismissal'
+  | 'professional_dismissal';
 
 export interface SchoolMilestoneNotice {
   milestoneType: SchoolMilestoneType;
@@ -213,6 +218,9 @@ export interface SchoolMilestoneNotice {
   grades: number;
   popularity: number;
   isGraduation?: boolean;
+  isWarning?: boolean;
+  isDismissal?: boolean;
+  studentDebt?: number;
   diplomaEarned?: string;
 }
 

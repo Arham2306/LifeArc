@@ -446,13 +446,47 @@ console.log('--- STARTING MODULE 5: BUSINESS & ENTREPRENEURSHIP SIMULATION TESTS
   const auditRes2 = executeBusinessAction(auditRes.business, auditRes.character, 'operations_audit');
   assert(auditRes2.success === false, 'Duplicate audit rejected');
 
-  // Multi-Branch Expansion (requires >= 1 year in operation)
+  // Multi-Branch Expansion (requires >= 1 year in operation, yearly cooldown, scaling cost & growing pains)
   auditRes.business.yearsInOperation = 1;
+  const treasuryBeforeBranch2 = auditRes.business.treasury;
+  const moraleBeforeBranch2 = auditRes.business.morale;
+  const qualityBeforeBranch2 = auditRes.business.qualityScore;
   const branchRes = executeBusinessAction(auditRes.business, auditRes.character, 'open_branch');
   assert(branchRes.success === true, 'Opened second branch');
   assert(branchRes.business.locationsCount === 2, 'Locations count is now 2');
+  assert(branchRes.business.treasury < treasuryBeforeBranch2, 'Opening branch #2 deducts treasury capital');
+  assert(branchRes.business.morale === moraleBeforeBranch2 - 4, 'Opening branch causes -4% morale growing pains');
+  assert(branchRes.business.qualityScore === qualityBeforeBranch2 - 3, 'Opening branch causes -3% quality growing pains');
 
-  console.log(`✅ Executive Actions: Equipment upgraded to Tier 1, audit completed, and second branch launched!`);
+  // Spam-clicking a second branch in the same year must fail (1/yr cooldown)
+  const spamBranchRes = executeBusinessAction(branchRes.business, branchRes.character, 'open_branch');
+  assert(spamBranchRes.success === false, 'Cannot spam-open multiple branches in the same fiscal year');
+
+  // Next year: still blocked from branch #3 until yearsInOperation >= 2 and readiness thresholds are met
+  const nextYearChar = { ...branchRes.character, age: branchRes.character.age + 1 };
+  const tooYoungBranch3 = executeBusinessAction(branchRes.business, nextYearChar, 'open_branch');
+  assert(tooYoungBranch3.success === false, 'Branch #3 blocked until yearsInOperation >= 2');
+
+  const readyForBranch3Biz = {
+    ...branchRes.business,
+    yearsInOperation: 2,
+    brandReputation: 70,
+    qualityScore: 72,
+    treasury: 500000,
+  };
+  const branch3Res = executeBusinessAction(readyForBranch3Biz, nextYearChar, 'open_branch');
+  assert(branch3Res.success === true && branch3Res.business.locationsCount === 3, 'Branch #3 opens next year once thresholds and scaling cost are met');
+
+  // Branch #4 requires Tier 1 Tech Upgrade (and next fiscal year)
+  const yearForBranch4Char = { ...nextYearChar, age: nextYearChar.age + 1 };
+  const noTechForBranch4 = executeBusinessAction(
+    { ...branch3Res.business, yearsInOperation: 3, equipmentTier: 0, brandReputation: 80, qualityScore: 80, treasury: 500000 },
+    yearForBranch4Char,
+    'open_branch'
+  );
+  assert(noTechForBranch4.success === false, 'Branch #4 blocked without Tier 1 Tech Upgrade');
+
+  console.log(`✅ Executive Actions: Equipment upgraded to Tier 1, audit completed, and branch expansion gates enforced!`);
 }
 
 // 14. Executive Actions: Early Loan Payoff & Custom CEO Salary

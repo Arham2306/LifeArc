@@ -3,9 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { CharacterProfile } from '../../../types/game';
 import { createInitialCareerState } from '../../career/services/careerService';
 import { SchoolScreen } from '../components/SchoolScreen';
+import { SchoolMilestoneModal } from '../components/SchoolMilestoneModal';
 import { TuitionFundingStep } from '../components/TuitionFundingStep';
+import { UniversityApplicationModal } from '../components/UniversityApplicationModal';
 import { getUniversityMajorById } from '../data/majors';
 import {
+  ACADEMIC_PREP_COST,
+  ACADEMIC_PREP_GRADE_CAP,
   createInitialEducation,
   enrollInUniversity,
   evaluateMajorEligibility,
@@ -14,7 +18,9 @@ import {
   getSchoolMilestoneNotice,
   performStudyHarder,
   progressEducationForYear,
+  repayStudentLoan,
   setStudyPace,
+  takeAcademicPrepCourse,
 } from '../services/educationService';
 
 function assert(condition: unknown, msg: string): asserts condition {
@@ -520,6 +526,166 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
       fundingHtml.includes('Apply for Full Scholarship'),
     'TuitionFundingStep SSR renders both 50% Partial Merit and Full Scholarship cards'
   );
+}
+
+// 8. Probation & Dismissal Popups + Student Loan Repayment + Academic Recovery Prep Course
+{
+  const preProbChar = makeStudentCharacter({
+    age: 18,
+    cash: 25000,
+    stats: { health: 80, happiness: 70, smarts: 55, looks: 60, karma: 60 },
+    education: {
+      ...createInitialEducation(),
+      currentStage: 'graduated',
+      grades: 72,
+      diplomas: ['High School Diploma'],
+    },
+  });
+  const enrolled = enrollInUniversity(preProbChar, 'business', 'student_loan');
+  assert(enrolled.enrolled, 'Test student enrolls in Business with student_loan');
+
+  // Year 1 low grades -> Academic Probation popup notice
+  const lowYear1Char: CharacterProfile = {
+    ...enrolled.character,
+    stats: { ...enrolled.character.stats, smarts: 20 },
+    education: { ...enrolled.character.education, grades: 42, studyPace: 'coast' },
+  };
+  const yr1Step = progressEducationForYear(lowYear1Char, 19);
+  const probChar: CharacterProfile = { ...lowYear1Char, age: 19, education: yr1Step.education };
+  const probNotice = getSchoolMilestoneNotice(probChar);
+  assert(
+    probNotice !== null &&
+      probNotice.milestoneType === 'academic_probation' &&
+      probNotice.isWarning === true &&
+      (probNotice.studentDebt ?? 0) > 0,
+    'getSchoolMilestoneNotice surfaces academic_probation warning modal on Year 1 below passing'
+  );
+
+  // Year 2 still failing -> Academic Dismissal popup notice
+  const lowYear2Char: CharacterProfile = {
+    ...probChar,
+    education: { ...probChar.education, grades: 35 },
+  };
+  const yr2Step = progressEducationForYear(lowYear2Char, 20);
+  const dismissedChar: CharacterProfile = {
+    ...lowYear2Char,
+    age: 20,
+    education: yr2Step.education,
+  };
+  const dismissalNotice = getSchoolMilestoneNotice(dismissedChar);
+  assert(
+    dismissalNotice !== null &&
+      dismissalNotice.milestoneType === 'university_dismissal' &&
+      dismissalNotice.isDismissal === true &&
+      (dismissalNotice.studentDebt ?? 0) === yr2Step.education.studentDebt,
+    'getSchoolMilestoneNotice surfaces university_dismissal modal with remaining studentDebt'
+  );
+
+  // SSR checks for Milestone modal (Probation & Dismissal) + UniversityApplicationModal hint
+  const dismissalModalHtml = renderToStaticMarkup(
+    React.createElement(SchoolMilestoneModal, {
+      notice: dismissalNotice,
+      onClose: () => {},
+      onOpenSchoolTab: () => {},
+    })
+  );
+  assert(
+    dismissalModalHtml.includes('Academically Dismissed') &&
+      dismissalModalHtml.includes('Remaining Student Debt') &&
+      dismissalModalHtml.includes('Academic Prep Course'),
+    'SchoolMilestoneModal renders dismissal warning, debt notice, and recovery hint'
+  );
+
+  const uniAppLowGpaHtml = renderToStaticMarkup(
+    React.createElement(UniversityApplicationModal, {
+      isOpen: true,
+      character: dismissedChar,
+      onEnroll: () => {},
+      onClose: () => {},
+    })
+  );
+  assert(
+    uniAppLowGpaHtml.includes('Academic Prep Course'),
+    'UniversityApplicationModal informs low-GPA players about Academic Prep Course'
+  );
+
+  // Dismissed student renders Academic Recovery & Student Loan Repayment on SchoolScreen
+  const dismissedScreenHtml = renderToStaticMarkup(
+    React.createElement(SchoolScreen, {
+      character: dismissedChar,
+      onUpdateCharacter: () => {},
+    })
+  );
+  assert(
+    dismissedScreenHtml.includes('Academically Dismissed') &&
+      dismissedScreenHtml.includes('Academic Recovery') &&
+      dismissedScreenHtml.includes('Student Loan Balance') &&
+      dismissedScreenHtml.includes('Pay Off'),
+    'SchoolScreen renders Academic Recovery and Student Loan Balance controls for dismissed student'
+  );
+
+  // Academic Prep Course rebuilds GPA cleanly so student can re-apply to university!
+  const brokePrep = takeAcademicPrepCourse({ ...dismissedChar, cash: ACADEMIC_PREP_COST - 1 });
+  assert(!brokePrep.ok, 'takeAcademicPrepCourse requires sufficient wallet cash');
+
+  const prepYear1 = takeAcademicPrepCourse(dismissedChar);
+  assert(
+    prepYear1.ok &&
+      prepYear1.character.cash === dismissedChar.cash - ACADEMIC_PREP_COST &&
+      prepYear1.character.education.grades > dismissedChar.education.grades &&
+      prepYear1.character.education.grades <= ACADEMIC_PREP_GRADE_CAP,
+    'takeAcademicPrepCourse deducts $800 and raises GPA toward 85% cap'
+  );
+  const prepSameYear = takeAcademicPrepCourse(prepYear1.character);
+  assert(!prepSameYear.ok, 'Cannot take Academic Prep Course twice in the same age');
+
+  // After aging up and repeating Academic Prep Courses, student qualifies for Fine Arts (minGrades 55, minSmarts 45)
+  let recovered: CharacterProfile = {
+    ...prepYear1.character,
+    stats: { ...prepYear1.character.stats, smarts: 55 },
+  };
+  let nextAge = 21;
+  while (recovered.education.grades < 55 && nextAge <= 25) {
+    const step = takeAcademicPrepCourse({ ...recovered, age: nextAge });
+    assert(step.ok, `Academic Prep Course unlocks again at age ${nextAge}`);
+    recovered = step.character;
+    nextAge += 1;
+  }
+  assert(recovered.education.grades >= 55, 'Dismissed student GPA climbs above 55% after prep courses');
+
+  const reEnrolled = enrollInUniversity(recovered, 'fine_arts', 'student_loan');
+  assert(reEnrolled.enrolled, 'Dismissed student can successfully re-apply and re-enroll after Academic Prep');
+
+  // Student Loan Repayment: partial payment then full payoff + guard checks
+  const debtStart = reEnrolled.character.education.studentDebt;
+  assert(debtStart > 0, 'Student carries positive studentDebt');
+  const overBroke = repayStudentLoan({ ...reEnrolled.character, cash: 50 }, 100);
+  assert(!overBroke.ok, 'repayStudentLoan rejects when wallet cash is insufficient');
+
+  const partialPay = repayStudentLoan(reEnrolled.character, 5000);
+  assert(
+    partialPay.ok &&
+      partialPay.paidAmount === 5000 &&
+      partialPay.remainingDebt === debtStart - 5000 &&
+      partialPay.character.education.studentDebt === debtStart - 5000 &&
+      partialPay.character.cash === reEnrolled.character.cash - 5000,
+    'Partial student loan payment deducts cash and reduces studentDebt cleanly'
+  );
+
+  const richPayoffChar: CharacterProfile = { ...partialPay.character, cash: 200000 };
+  const fullPayoff = repayStudentLoan(richPayoffChar, partialPay.remainingDebt);
+  assert(
+    fullPayoff.ok &&
+      fullPayoff.remainingDebt === 0 &&
+      fullPayoff.character.education.studentDebt === 0 &&
+      fullPayoff.character.cash === 200000 - partialPay.remainingDebt &&
+      fullPayoff.character.stats.happiness === richPayoffChar.stats.happiness + 4 &&
+      fullPayoff.character.timeline.at(-1)?.title === 'Student Loan Paid Off!',
+    'Full student loan payoff clears studentDebt to 0 and awards +4 Happiness'
+  );
+
+  const zeroDebtAttempt = repayStudentLoan(fullPayoff.character, 100);
+  assert(!zeroDebtAttempt.ok, 'repayStudentLoan rejects when studentDebt is already 0');
 }
 
 console.log('--- ALL EDUCATION SERVICE TESTS PASSED PERFECTLY! ---');

@@ -82,6 +82,12 @@ export const UniversityApplicationModal: React.FC<
             </Badge>
           </div>
 
+          {character.education.grades < 80 && (
+            <div className="rounded-xl border-2 border-amber-600 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-950">
+              Low GPA locking majors? Close this modal and take an Academic Prep Course ($800/yr) in the School tab to rebuild your standing up to 85%.
+            </div>
+          )}
+
           <div className="max-h-[350px] overflow-y-auto pr-1 space-y-2.5">
             {UNIVERSITY_MAJORS.map((major) => {
               const check = evaluateMajorEligibility(character, major);

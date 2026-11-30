@@ -1286,8 +1286,60 @@ export function getSchoolMilestoneNotice(
     };
   }
 
-  // Check if just graduated from University this year
+  // Check if just graduated or dismissed from University / Professional School this year
   const lastHistoryItem = edu.history[edu.history.length - 1];
+  if (
+    edu.currentStage === 'graduated' &&
+    lastHistoryItem &&
+    lastHistoryItem.endAge === age &&
+    lastHistoryItem.status === 'dismissed'
+  ) {
+    const isUniversity = lastHistoryItem.stage === 'university';
+    const passingMin = isUniversity
+      ? UNIVERSITY_PASSING_GRADES
+      : PROFESSIONAL_PASSING_GRADES;
+    return {
+      milestoneType: isUniversity ? 'university_dismissal' : 'professional_dismissal',
+      title: isUniversity ? 'Academically Dismissed' : 'Dismissed from Program',
+      subtitle: `Academic Notice • Age ${age}`,
+      schoolName: lastHistoryItem.schoolName,
+      gradeLevel: lastHistoryItem.stageLabel,
+      description: `Your GPA (${edu.grades}%) finished below the ${passingMin}% academic standing minimum at ${lastHistoryItem.schoolName}, so you were dismissed without a degree. You can pay down any student loan balance and take an Academic Prep Course in the School tab to rebuild your GPA and reapply.`,
+      icon: '📉',
+      grades: edu.grades,
+      popularity: edu.popularity,
+      isDismissal: true,
+      studentDebt: edu.studentDebt,
+    };
+  }
+
+  if (
+    (edu.currentStage === 'university' || edu.currentStage === 'professional_school') &&
+    (edu.academicProbationYears ?? 0) >= 1
+  ) {
+    const isUniversity = edu.currentStage === 'university';
+    const passingMin = isUniversity
+      ? UNIVERSITY_PASSING_GRADES
+      : PROFESSIONAL_PASSING_GRADES;
+    return {
+      milestoneType: 'academic_probation',
+      title: 'Academic Probation Warning!',
+      subtitle: `Academic Warning • Age ${age}`,
+      schoolName:
+        edu.schoolName ||
+        edu.university?.universityName ||
+        edu.professionalSchool?.schoolName ||
+        'Higher Education',
+      gradeLevel: edu.gradeLevelLabel || 'Academic Probation',
+      description: `Your average (${edu.grades}%) slipped below the ${passingMin}% minimum passing standard. Raise your grades before next Age Up (Study Harder, Ask for Tutor, or switch Study Pace to Grind) or you will be dismissed without a degree!`,
+      icon: '⚠️',
+      grades: edu.grades,
+      popularity: edu.popularity,
+      isWarning: true,
+      studentDebt: edu.studentDebt,
+    };
+  }
+
   if (
     edu.currentStage === 'graduated' &&
     lastHistoryItem &&
@@ -2953,6 +3005,202 @@ export function enrollInProfessionalSchool(
       subtitle: `${schoolName} • ${fundingMeta.label}`,
       message,
       icon: template.icon,
+      appliedEffects: applied,
+    },
+  };
+}
+
+// ============================================================================
+// STUDENT LOAN REPAYMENT & ACADEMIC RECOVERY
+// ============================================================================
+
+export const ACADEMIC_PREP_COST = 800;
+export const ACADEMIC_PREP_GRADE_CAP = 85;
+
+export interface StudentLoanPaymentResult {
+  character: CharacterProfile;
+  ok: boolean;
+  paidAmount: number;
+  remainingDebt: number;
+  reason?: string;
+  outcome: ActionOutcomeNotice;
+}
+
+export interface AcademicPrepResult extends StudentActionResult {
+  ok: boolean;
+  reason?: string;
+}
+
+/**
+ * Pays down or clears accumulated student loan debt directly from wallet cash.
+ * Locked after death or while incarcerated, and stamps updated net worth.
+ */
+export function repayStudentLoan(
+  character: CharacterProfile,
+  amount: number
+): StudentLoanPaymentResult {
+  const currentDebt = Math.max(0, Math.round(character.education.studentDebt ?? 0));
+  const blocked = (reason: string): StudentLoanPaymentResult => ({
+    character,
+    ok: false,
+    paidAmount: 0,
+    remainingDebt: currentDebt,
+    reason,
+    outcome: {
+      title: 'Payment Declined',
+      message: reason,
+      icon: '💳',
+      appliedEffects: {},
+    },
+  });
+
+  if (!character.isAlive) return blocked('Unavailable after death.');
+  if (isCurrentlyIncarcerated(character)) {
+    return blocked('Loan repayments are locked while incarcerated.');
+  }
+  if (currentDebt <= 0) {
+    return blocked('You have no student loan balance to pay.');
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return blocked('Enter a valid payment amount.');
+  }
+
+  const payAmount = Math.min(Math.round(amount), currentDebt);
+  if (character.cash < payAmount) {
+    return blocked(`You need $${payAmount.toLocaleString()} in wallet cash for this payment.`);
+  }
+
+  const remainingDebt = Math.max(0, currentDebt - payAmount);
+  const paidOff = remainingDebt === 0;
+  const { character: updated, applied } = applyEffects(character, {
+    cash: -payAmount,
+    ...(paidOff ? { happiness: 4 } : {}),
+  });
+
+  const title = paidOff ? 'Student Loan Paid Off!' : 'Student Loan Payment';
+  const message = paidOff
+    ? `You paid the final $${payAmount.toLocaleString()} and completely cleared your student loan debt!`
+    : `You paid $${payAmount.toLocaleString()} toward your student loans ($${remainingDebt.toLocaleString()} remaining).`;
+  const icon = paidOff ? '🎉' : '💳';
+
+  const journalEvent: LifeEvent = {
+    id: createId(),
+    age: updated.age,
+    year: updated.birthYear + updated.age,
+    title,
+    message,
+    category: 'money',
+    icon,
+  };
+
+  return {
+    ok: true,
+    paidAmount: payAmount,
+    remainingDebt,
+    character: stampPlayerNetWorth({
+      ...updated,
+      education: {
+        ...updated.education,
+        studentDebt: remainingDebt,
+      },
+      timeline: [...updated.timeline, journalEvent],
+    }),
+    outcome: {
+      title,
+      subtitle: paidOff
+        ? 'Debt-Free Milestone'
+        : `Remaining Balance: $${remainingDebt.toLocaleString()}`,
+      message,
+      icon,
+      appliedEffects: applied,
+    },
+  };
+}
+
+/**
+ * Lets a dismissed or low-GPA high-school graduate pay $800 once per year
+ * to complete an Academic Prep Course and rebuild GPA up to 85% for re-admission.
+ */
+export function takeAcademicPrepCourse(character: CharacterProfile): AcademicPrepResult {
+  const edu = character.education;
+  const blocked = (reason: string): AcademicPrepResult => ({
+    character,
+    ok: false,
+    reason,
+    outcome: {
+      title: 'Prep Course Unavailable',
+      message: reason,
+      icon: '📚',
+      appliedEffects: {},
+    },
+  });
+
+  if (!character.isAlive) return blocked('Unavailable after death.');
+  if (isCurrentlyIncarcerated(character)) {
+    return blocked('Academic prep courses are locked while incarcerated.');
+  }
+  if (edu.currentStage !== 'graduated') {
+    return blocked('Academic prep courses are only available when not currently enrolled in school.');
+  }
+  const hasHSDiploma = (edu.diplomas || []).some((d) =>
+    d.toLowerCase().includes('high school diploma')
+  );
+  if (!hasHSDiploma) {
+    return blocked('Requires a High School Diploma.');
+  }
+  if (edu.grades >= ACADEMIC_PREP_GRADE_CAP) {
+    return blocked(
+      `Your academic standing is already ${edu.grades}% (${ACADEMIC_PREP_GRADE_CAP}%+ qualifies for every university major).`
+    );
+  }
+  if (edu.lastPrepCourseAge === character.age) {
+    return blocked('You already completed an Academic Prep Course this year. Age up to take another.');
+  }
+  if (character.cash < ACADEMIC_PREP_COST) {
+    return blocked(`The Academic Prep Course costs $${ACADEMIC_PREP_COST.toLocaleString()} in cash.`);
+  }
+
+  const prevGrades = Math.round(edu.grades);
+  const gain = Math.max(
+    12,
+    Math.min(18, Math.round(14 + Math.max(0, (character.stats.smarts - 50) * 0.1)))
+  );
+  const nextGrades = Math.min(ACADEMIC_PREP_GRADE_CAP, prevGrades + gain);
+  const actualGain = nextGrades - prevGrades;
+
+  const { character: updated, applied } = applyEffects(character, {
+    cash: -ACADEMIC_PREP_COST,
+    smarts: 3,
+    happiness: 2,
+  });
+
+  const message = `You completed an Academic Prep Course for $${ACADEMIC_PREP_COST.toLocaleString()}, raising your academic standing from ${prevGrades}% to ${nextGrades}% (+${actualGain}% GPA).`;
+  const journalEvent: LifeEvent = {
+    id: createId(),
+    age: updated.age,
+    year: updated.birthYear + updated.age,
+    title: 'Completed Academic Prep Course',
+    message,
+    category: 'education',
+    icon: '📚',
+  };
+
+  return {
+    ok: true,
+    character: stampPlayerNetWorth({
+      ...updated,
+      education: {
+        ...updated.education,
+        grades: nextGrades,
+        lastPrepCourseAge: character.age,
+      },
+      timeline: [...updated.timeline, journalEvent],
+    }),
+    outcome: {
+      title: 'Academic Prep Completed!',
+      subtitle: `Academic Standing: ${nextGrades}% (+${actualGain}%)`,
+      message,
+      icon: '📚',
       appliedEffects: applied,
     },
   };

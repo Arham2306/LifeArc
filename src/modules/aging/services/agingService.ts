@@ -246,17 +246,33 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
   let updatedChildren: ChildProfile[] = (character.children || []).map((child) => {
     const nextChildAge = child.age + 1;
     let occupation = child.occupation;
+    let collegeTuitionStatus = child.collegeTuitionStatus;
     if (nextChildAge <= 1) occupation = 'Infant';
     else if (nextChildAge <= 4) occupation = 'Toddler';
     else if (nextChildAge <= 10) occupation = 'Elementary Student';
     else if (nextChildAge <= 13) occupation = 'Middle School Student';
     else if (nextChildAge <= 17) occupation = 'High School Student';
-    else if (occupation === 'High School Student') occupation = 'Employed';
+    else if (nextChildAge === 18 && occupation === 'High School Student') {
+      if (child.smarts >= 35) {
+        occupation = 'University Student';
+        collegeTuitionStatus = 'requested';
+      } else {
+        occupation = 'Employed';
+        collegeTuitionStatus = collegeTuitionStatus ?? 'unrequested';
+      }
+    } else if (nextChildAge >= 22 && occupation === 'University Student') {
+      occupation = collegeTuitionStatus === 'paid' ? 'College Graduate' : 'Employed';
+    } else if (nextChildAge >= 23 && occupation === 'College Graduate') {
+      occupation = 'Employed';
+    } else if (occupation === 'High School Student') {
+      occupation = 'Employed';
+    }
 
     return {
       ...child,
       age: nextChildAge,
       occupation,
+      ...(collegeTuitionStatus !== undefined ? { collegeTuitionStatus } : {}),
     };
   });
 

@@ -32,6 +32,7 @@ import {
   evaluateFamilyPlanningEligibility,
   FAMILY_PLANNING_MIN_RELATIONSHIP,
   FAMILY_PLANNING_MIN_ROMANCE,
+  getNaturalConceptionBlockReason,
   getTryForBabyAttemptsThisYear,
   recordTryForBabyAttempt,
   reproductionService,
@@ -577,6 +578,7 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
     const isExpecting = character.isPregnant || !!targetPartner.partnerStats?.isPregnant;
     const tryAttempts = getTryForBabyAttemptsThisYear(character);
     const isTryMaxed = tryAttempts >= TRY_FOR_BABY_MAX_PER_YEAR;
+    const naturalBlockReason = getNaturalConceptionBlockReason(character, targetPartner);
 
     setActionPicker({
       title: `Family Planning with ${targetPartner.firstName}`,
@@ -591,19 +593,25 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
           title: 'Try for a Baby Naturally',
           subtitle: isExpecting
             ? 'Currently expecting a baby!'
+            : naturalBlockReason
+            ? naturalBlockReason
             : isTryMaxed
             ? `Annual limit reached (${tryAttempts}/${TRY_FOR_BABY_MAX_PER_YEAR} this age)`
             : `Passionate night trying to conceive (${tryAttempts}/${TRY_FOR_BABY_MAX_PER_YEAR} this age)`,
           description: isExpecting
             ? 'You are already expecting! Your child will arrive when you age up (+1 Year).'
+            : naturalBlockReason
+            ? 'Natural conception is not biologically feasible here. Explore Adoption or IVF below.'
             : isTryMaxed
             ? `You can try up to ${TRY_FOR_BABY_MAX_PER_YEAR} times per age. Age up (+1 Year) to try again.`
             : 'Take a home pregnancy test together to see if you conceived.',
           emoji: '👶',
           cost: 0,
-          disabled: isExpecting || isTryMaxed,
+          disabled: isExpecting || isTryMaxed || Boolean(naturalBlockReason),
           disabledReason: isExpecting
             ? 'Already Expecting a Baby'
+            : naturalBlockReason
+            ? naturalBlockReason
             : `Limit Reached (${tryAttempts}/${TRY_FOR_BABY_MAX_PER_YEAR} this age)`,
           data: 'natural' as const,
         },
@@ -1175,6 +1183,17 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
     if (res.notViable) {
       setReactionModal({
         title: 'Family Planning Options 🍼',
+        icon: '👶',
+        partnerName: partner.firstName,
+        avatarEmoji: partner.avatarEmoji,
+        message: res.message,
+      });
+      return;
+    }
+
+    if (!res.success) {
+      setReactionModal({
+        title: 'Family Planning 🍼',
         icon: '👶',
         partnerName: partner.firstName,
         avatarEmoji: partner.avatarEmoji,

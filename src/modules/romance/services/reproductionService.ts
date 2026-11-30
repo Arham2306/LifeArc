@@ -7,6 +7,29 @@ export const TRY_FOR_BABY_ACTION_KEY = 'romance_try_baby';
 export const TRY_FOR_BABY_MAX_PER_YEAR = 3;
 export const FAMILY_PLANNING_MIN_ROMANCE = 40;
 export const FAMILY_PLANNING_MIN_RELATIONSHIP = 50;
+export const NATURAL_CONCEPTION_MIN_AGE = 16;
+export const NATURAL_CONCEPTION_MAX_AGE = 46;
+
+/** Returns a short block reason if natural conception is biologically infeasible, or null when viable. */
+export function getNaturalConceptionBlockReason(
+  character: CharacterProfile,
+  partner: PersonProfile
+): string | null {
+  const isBiologicallyViable =
+    (character.gender === 'female' && partner.gender === 'male') ||
+    (character.gender === 'male' && partner.gender === 'female');
+  if (!isBiologicallyViable) {
+    return 'Natural conception requires male & female biological parents (use IVF or Adoption)';
+  }
+  const femaleAge = character.gender === 'female' ? character.age : partner.age;
+  if (femaleAge < NATURAL_CONCEPTION_MIN_AGE) {
+    return `Must be at least ${NATURAL_CONCEPTION_MIN_AGE} years old to try for a baby`;
+  }
+  if (femaleAge > NATURAL_CONCEPTION_MAX_AGE) {
+    return `Natural conception unavailable over age ${NATURAL_CONCEPTION_MAX_AGE} (${femaleAge} yrs old) — consider Adoption`;
+  }
+  return null;
+}
 
 export interface FamilyPlanningEligibility {
   eligible: boolean;
@@ -195,11 +218,11 @@ export class ReproductionService {
       };
     }
 
-    // 2. Check biological viability (both male or both female)
-    if (
-      (character.gender === 'male' && partner.gender === 'male') ||
-      (character.gender === 'female' && partner.gender === 'female')
-    ) {
+    // 3. Check biological viability (opposite biological sexes)
+    const isBiologicallyViable =
+      (character.gender === 'female' && partner.gender === 'male') ||
+      (character.gender === 'male' && partner.gender === 'female');
+    if (!isBiologicallyViable) {
       return {
         success: false,
         conceptionOccurred: false,
@@ -211,32 +234,34 @@ export class ReproductionService {
       };
     }
 
-    // 3. Determine maternal age & fertility
+    // 4. Determine maternal age & fertility
     const isPlayerMother = character.gender === 'female';
     const isPartnerMother = partner.gender === 'female';
     const femaleAge = isPlayerMother ? character.age : isPartnerMother ? partner.age : partner.age;
     const femaleFertility = isPlayerMother ? 75 : (partner.partnerStats?.fertility ?? 70);
 
-    // 4. Check maternal age feasibility
-    if (femaleAge < 16) {
+    // 5. Check maternal age feasibility
+    if (femaleAge < NATURAL_CONCEPTION_MIN_AGE) {
       return {
         success: false,
         conceptionOccurred: false,
-        message: 'Must be at least 16 years old to try for a family.',
+        notViable: true,
+        message: `Must be at least ${NATURAL_CONCEPTION_MIN_AGE} years old to try for a family.`,
         relationshipDelta: 0,
         romanceDelta: 0,
         happinessDelta: 0,
       };
     }
 
-    if (femaleAge > 46) {
+    if (femaleAge > NATURAL_CONCEPTION_MAX_AGE) {
       return {
         success: false,
         conceptionOccurred: false,
+        notViable: true,
         message: `At ${femaleAge} years old, natural conception is no longer biologically feasible. Consider Adoption to grow your family! 🍼`,
-        relationshipDelta: 2,
-        romanceDelta: 2,
-        happinessDelta: -5,
+        relationshipDelta: 0,
+        romanceDelta: 0,
+        happinessDelta: 0,
       };
     }
 
