@@ -34,6 +34,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     tuitionPerYear: 11500,
     minGrades: 68,
     minSmarts: 62,
+    rigor: 2,
     description: 'Algorithms, software architecture, artificial intelligence, and systems engineering.',
     careerUnlocks: 'Software Engineer • AI Researcher • Tech Founder',
   },
@@ -45,6 +46,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     tuitionPerYear: 13500,
     minGrades: 80,
     minSmarts: 72,
+    rigor: 3,
     description: 'Human anatomy, organic chemistry, genetics, and clinical foundations.',
     careerUnlocks: 'Medical Doctor • Surgeon • Biotech Scientist',
   },
@@ -57,6 +59,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     tuitionPerYear: 12000,
     minGrades: 72,
     minSmarts: 66,
+    rigor: 2,
     description: 'Constitutional law, public policy, jurisprudence, and persuasive rhetoric.',
     careerUnlocks: 'Corporate Lawyer • Prosecutor • Politician',
   },
@@ -68,6 +71,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     tuitionPerYear: 11000,
     minGrades: 62,
     minSmarts: 55,
+    rigor: 1,
     description: 'Corporate finance, economics, venture strategy, and executive leadership.',
     careerUnlocks: 'Investment Banker • Financial Analyst • CEO',
   },
@@ -81,6 +85,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     minGrades: 56,
     minSmarts: 45,
     minHealth: 62,
+    rigor: 1,
     description: 'Athletic conditioning, biomechanics, sports medicine, and coaching.',
     careerUnlocks: 'Pro Athlete • Head Coach • Physical Therapist',
   },
@@ -93,6 +98,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     tuitionPerYear: 9800,
     minGrades: 55,
     minSmarts: 45,
+    rigor: 1,
     description: 'Studio illustration, UI/UX design, 3D animation, and creative direction.',
     careerUnlocks: 'Creative Director • Product Designer • Animator',
   },
@@ -105,6 +111,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     tuitionPerYear: 9200,
     minGrades: 60,
     minSmarts: 55,
+    rigor: 1,
     description: 'Investigative reporting, broadcast media, digital publishing, and literature.',
     careerUnlocks: 'Investigative Reporter • Editor-in-Chief • Author',
   },
@@ -117,6 +124,7 @@ export const UNIVERSITY_MAJORS: UniversityMajor[] = [
     tuitionPerYear: 10200,
     minGrades: 55,
     minSmarts: 48,
+    rigor: 1,
     description: 'Stage acting, film production, musical composition, and conservatory performance.',
     careerUnlocks: 'Film & Stage Actor • Musician • Music Producer',
   },
@@ -133,6 +141,8 @@ export function getTuitionFundingMeta(funding: TuitionFunding): {
   switch (funding) {
     case 'scholarship_merit':
       return { label: '🏆 Academic Merit Scholarship', badgeVariant: 'emerald' };
+    case 'scholarship_partial':
+      return { label: '🏅 50% Merit Scholarship', badgeVariant: 'sky' };
     case 'scholarship_athletic':
       return { label: '⚽ Full Athletic Scholarship', badgeVariant: 'emerald' };
     case 'parents':

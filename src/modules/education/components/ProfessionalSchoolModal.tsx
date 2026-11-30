@@ -16,7 +16,7 @@ interface ProfessionalSchoolModalProps {
   character: CharacterProfile;
   onEnroll: (
     schoolId: string,
-    fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+    fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan'
   ) => void;
   onClose: () => void;
 }
@@ -45,7 +45,7 @@ export const ProfessionalSchoolModal: React.FC<ProfessionalSchoolModalProps> = (
   };
 
   const handleConfirmFunding = (
-    fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+    fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan'
   ) => {
     if (!selectedSchoolId) return;
     onEnroll(selectedSchoolId, fundingMethod);
@@ -225,11 +225,15 @@ export const ProfessionalSchoolModal: React.FC<ProfessionalSchoolModalProps> = (
                     )}
 
                     {/* Merit Scholarship Indicator */}
-                    {check.isAdmissible && check.qualifiesMeritScholarship && (
-                      <Badge variant="sky" size="xs">
-                        🏆 Merit Scholarship
+                    {check.isAdmissible && check.qualifiesMeritScholarship ? (
+                      <Badge variant="emerald" size="xs">
+                        🏆 Full Fellowship ({Math.round(check.meritScholarshipApprovalChance * 100)}%)
                       </Badge>
-                    )}
+                    ) : check.isAdmissible && check.qualifiesPartialScholarship ? (
+                      <Badge variant="sky" size="xs">
+                        🏅 50% Fellowship
+                      </Badge>
+                    ) : null}
                   </div>
 
                   {/* Description & Career Unlocks */}
@@ -268,13 +272,21 @@ export const ProfessionalSchoolModal: React.FC<ProfessionalSchoolModalProps> = (
           totalTuition={totalTuition}
           familyWealth={character.parents.wealth}
           scholarshipQualified={Boolean(selectedEligibility?.qualifiesMeritScholarship)}
-          scholarshipLabel="Presidential Merit Scholarship"
+          scholarshipLabel="Presidential Full Fellowship (100%)"
+          fullScholarshipOdds={selectedEligibility?.meritScholarshipApprovalChance}
           scholarshipNote={
             selectedEligibility?.qualifiesMeritScholarship
-              ? `Covers full $${totalTuition.toLocaleString()} tuition with $0 student debt!`
-              : 'Requires 90%+ Grades & 80 Smarts'
+              ? `Competitive 100% grant (${Math.round(selectedEligibility.meritScholarshipApprovalChance * 100)}% committee odds) — maintain 85%+ GPA`
+              : 'Requires 94%+ Grades & 88+ Smarts'
           }
-          onSelectFunding={(method) => handleConfirmFunding(method as 'scholarship' | 'parents' | 'student_loan')}
+          partialScholarshipQualified={Boolean(selectedEligibility?.qualifiesPartialScholarship)}
+          partialScholarshipLabel="Graduate Merit Fellowship (50% Off)"
+          partialScholarshipNote={
+            selectedEligibility?.qualifiesPartialScholarship
+              ? `Covers half ($${Math.round(selectedSchool.tuitionPerYear * 0.5).toLocaleString()}/yr via loan) — maintain 78%+ GPA`
+              : 'Requires 88%+ Grades & 78+ Smarts'
+          }
+          onSelectFunding={(method) => handleConfirmFunding(method)}
           onBack={() => setSelectedSchoolId(null)}
         />
       )}

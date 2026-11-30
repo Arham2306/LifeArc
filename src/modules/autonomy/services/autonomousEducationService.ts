@@ -328,6 +328,8 @@ function applyAnnualTuitionToFinances(
       updated.cash = 0;
       updated.studentDebt += remainder;
     }
+  } else if (fundingType === 'scholarship_partial') {
+    updated.studentDebt += Math.round(tuition * 0.5);
   } else if (fundingType === 'student_loan') {
     updated.studentDebt += tuition;
   }

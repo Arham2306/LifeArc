@@ -9,13 +9,15 @@ import {
   GraduationCap,
 } from 'lucide-react'
 import type { CharacterProfile } from '../../../types/game'
-import type { ActionOutcomeNotice, ActiveSchoolStage } from '../types'
+import type { ActionOutcomeNotice, ActiveSchoolStage, StudyPace } from '../types'
 import { SCHOOL_STAGE_CONFIG, getLetterGradeMeta } from '../data/schools'
 import { getTuitionFundingMeta, UNIVERSITY_YEAR_LABELS } from '../data/majors'
 import { getProfessionalSchoolById } from '../data/professionalSchools'
 import {
+  STUDY_PACE_META,
   enrollInProfessionalSchool,
   enrollInUniversity,
+  getAcademicWorkloadSummary,
   joinOrTryoutActivity,
   performAskForTutor,
   performDropOut,
@@ -23,6 +25,7 @@ import {
   performStudyHarder,
   practiceActivity,
   quitActivity,
+  setStudyPace,
 } from '../services/educationService'
 import { CartoonCard } from '../../../components/ui/CartoonCard'
 import { CartoonButton } from '../../../components/ui/CartoonButton'
@@ -88,6 +91,11 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
     : null;
 
   const gradeMeta = getLetterGradeMeta(education.grades);
+  const activePace: StudyPace = education.studyPace ?? 'steady';
+  const activePaceMeta = STUDY_PACE_META[activePace];
+  const workload = getAcademicWorkloadSummary(character);
+  const failingBar = workload.passingThreshold ?? 50;
+  const isOnAcademicProbation = (education.academicProbationYears ?? 0) > 0;
   const stageProgressPercent =
     education.totalYearsInStage > 0
       ? Math.round((education.yearInStage / education.totalYearsInStage) * 100)
@@ -156,7 +164,7 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
 
   const handleEnrollUniversity = (
     majorId: string,
-    fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+    fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan'
   ) => {
     const result = enrollInUniversity(character, majorId, fundingMethod);
     onUpdateCharacter(result.character);
@@ -168,7 +176,7 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
 
   const handleEnrollProfessionalSchool = (
     schoolId: string,
-    fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+    fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan'
   ) => {
     const result = enrollInProfessionalSchool(character, schoolId, fundingMethod);
     onUpdateCharacter(result.character);
@@ -305,19 +313,41 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
             </div>
           </CartoonCard>
 
-          {/* Failing Grades Alert Banner (< 50%) */}
-          {education.grades < 50 && (
+          {/* Academic Probation Banner (Higher Ed) */}
+          {isOnAcademicProbation && (isUniversityStudent || isProfessionalStudent) && (
             <div className="rounded-2xl border-2 border-rose-800 bg-rose-50 px-3.5 py-2.5 flex items-center gap-2.5 shadow-[2px_2px_0_#881337]">
               <AlertTriangle className="w-5 h-5 text-rose-600 stroke-[2.5] flex-shrink-0" />
               <p className="text-[11px] font-bold text-rose-950 leading-snug">
-                <span className="font-black">Academic Warning:</span> You are failing your classes! Open School Activities to study or request a tutor before the year ends.
+                <span className="font-black">Academic Probation:</span> Finish this year at or above{' '}
+                <span className="font-black">{failingBar}%</span> or face dismissal without your degree!
+              </p>
+            </div>
+          )}
+
+          {/* Scholarship At Risk Banner */}
+          {education.scholarshipWarningIssued && (isUniversityStudent || isProfessionalStudent) && (
+            <div className="rounded-2xl border-2 border-amber-700 bg-amber-50 px-3.5 py-2.5 flex items-center gap-2.5 shadow-[2px_2px_0_#78350f]">
+              <AlertTriangle className="w-5 h-5 text-amber-600 stroke-[2.5] flex-shrink-0" />
+              <p className="text-[11px] font-bold text-amber-950 leading-snug">
+                <span className="font-black">Scholarship At Risk:</span> Raise your GPA to{' '}
+                <span className="font-black">{workload.scholarshipUpkeepThreshold ?? 85}%+</span> this year or funding switches to Student Loans.
+              </p>
+            </div>
+          )}
+
+          {/* Failing Grades Alert Banner */}
+          {!isOnAcademicProbation && education.grades < failingBar && (
+            <div className="rounded-2xl border-2 border-rose-800 bg-rose-50 px-3.5 py-2.5 flex items-center gap-2.5 shadow-[2px_2px_0_#881337]">
+              <AlertTriangle className="w-5 h-5 text-rose-600 stroke-[2.5] flex-shrink-0" />
+              <p className="text-[11px] font-bold text-rose-950 leading-snug">
+                <span className="font-black">Academic Warning:</span> Grades are below the {failingBar}% threshold. Raise your Study Pace, study harder, or ask for a tutor before aging up!
               </p>
             </div>
           )}
 
           {/* Academic Standing & Social Popularity */}
           <CartoonCard variant="slate" borderSize="sm" className="p-3.5 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between px-0.5">
+            <div className="flex items-center justify-between gap-2 px-0.5">
               <span className="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5 text-slate-600 stroke-[2.5]" />
                 <span>Academic Standing</span>
@@ -340,6 +370,74 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
                 icon="⭐"
                 colorClass="bg-gradient-to-r from-amber-400 to-orange-400"
               />
+            </div>
+
+            {/* Study Pace Selector & Workload Context */}
+            <div className="pt-2 border-t border-slate-200 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  Study Pace
+                </span>
+                <span className="text-[10px] font-bold text-slate-500 truncate">
+                  {activePaceMeta.shortDesc}
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label="Study Pace"
+                className="grid grid-cols-3 gap-1 bg-white border-2 border-slate-900 rounded-xl p-1"
+              >
+                {(['coast', 'steady', 'grind'] as const).map((paceId) => {
+                  const selected = activePace === paceId;
+                  return (
+                    <button
+                      key={paceId}
+                      type="button"
+                      disabled={!character.isAlive}
+                      onClick={() => onUpdateCharacter(setStudyPace(character, paceId))}
+                      className={`py-1.5 px-2 rounded-lg text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
+                        selected
+                          ? paceId === 'grind'
+                            ? 'bg-emerald-600 text-white'
+                            : paceId === 'coast'
+                              ? 'bg-sky-500 text-white'
+                              : 'bg-slate-900 text-white'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      }`}
+                    >
+                      {STUDY_PACE_META[paceId].label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(workload.stageRigorLabel ||
+                workload.passingThreshold !== null ||
+                workload.scholarshipUpkeepThreshold !== null ||
+                workload.jobDrag > 0) && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {workload.stageRigorLabel && (
+                    <Badge variant="slate" size="xs">
+                      {workload.stageRigorLabel}
+                    </Badge>
+                  )}
+                  {workload.passingThreshold !== null && (
+                    <Badge variant="amber" size="xs">
+                      Pass ≥ {workload.passingThreshold}%
+                    </Badge>
+                  )}
+                  {workload.scholarshipUpkeepThreshold !== null && (
+                    <Badge variant="sky" size="xs">
+                      Scholarship ≥ {workload.scholarshipUpkeepThreshold}%
+                    </Badge>
+                  )}
+                  {workload.jobDrag > 0 && (
+                    <Badge variant="rose" size="xs">
+                      Job Workload (-{workload.jobDrag}%/yr)
+                    </Badge>
+                  )}
+                </div>
+              )}
             </div>
           </CartoonCard>
 

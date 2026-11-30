@@ -11,6 +11,7 @@ import type {
   ProfessionalSchoolTemplate,
   SchoolHistoryEntry,
   SchoolMilestoneNotice,
+  StudyPace,
   TuitionFunding,
   UniversityMajor,
   UniversityProfile,
@@ -55,6 +56,159 @@ import { chance, pickRandom, randomInt } from '../../../utils/random'
 
 const clamp = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
 
+export const UNIVERSITY_PASSING_GRADES = 55;
+export const PROFESSIONAL_PASSING_GRADES = 62;
+
+export const SCHOLARSHIP_UPKEEP_THRESHOLDS: Partial<Record<TuitionFunding, number>> = {
+  scholarship_merit: 85,
+  scholarship_partial: 78,
+  scholarship_athletic: 68,
+};
+
+export interface StudyPaceMeta {
+  id: StudyPace;
+  label: string;
+  shortDesc: string;
+  gradeDelta: number;
+  smartsBonus: number;
+  happinessDeltaByStage: {
+    elementary: number;
+    middle_school: number;
+    high_school: number;
+    university: number;
+    professional_school: number;
+  };
+  higherEdHealthDelta: number;
+}
+
+export const STUDY_PACE_META: Record<StudyPace, StudyPaceMeta> = {
+  coast: {
+    id: 'coast',
+    label: 'Coast',
+    shortDesc: '-3% grades/yr • +2 Happy (light effort)',
+    gradeDelta: -3,
+    smartsBonus: 0,
+    happinessDeltaByStage: {
+      elementary: 2,
+      middle_school: 2,
+      high_school: 2,
+      university: 2,
+      professional_school: 2,
+    },
+    higherEdHealthDelta: 0,
+  },
+  steady: {
+    id: 'steady',
+    label: 'Steady',
+    shortDesc: 'Balanced pace • steady focus, mild fatigue',
+    gradeDelta: 0,
+    smartsBonus: 0,
+    happinessDeltaByStage: {
+      elementary: 0,
+      middle_school: 0,
+      high_school: -1,
+      university: -2,
+      professional_school: -3,
+    },
+    higherEdHealthDelta: 0,
+  },
+  grind: {
+    id: 'grind',
+    label: 'Grind',
+    shortDesc: '+5% grades/yr • +1 Smarts • drains Happy/Health',
+    gradeDelta: 5,
+    smartsBonus: 1,
+    happinessDeltaByStage: {
+      elementary: -4,
+      middle_school: -5,
+      high_school: -5,
+      university: -7,
+      professional_school: -8,
+    },
+    higherEdHealthDelta: -2,
+  },
+};
+
+export interface AcademicWorkloadSummary {
+  stageRigor: number;
+  stageRigorLabel: string | null;
+  jobDrag: number;
+  clubDrag: number;
+  passingThreshold: number | null;
+  scholarshipUpkeepThreshold: number | null;
+}
+
+export function setStudyPace(character: CharacterProfile, pace: StudyPace): CharacterProfile {
+  return {
+    ...character,
+    education: {
+      ...character.education,
+      studyPace: pace,
+    },
+  };
+}
+
+export function getAcademicWorkloadSummary(character: CharacterProfile): AcademicWorkloadSummary {
+  const edu = character.education;
+  let stageRigor = 0;
+  let stageRigorLabel: string | null = null;
+  let passingThreshold: number | null = null;
+  let activeFunding: TuitionFunding | undefined;
+
+  if (edu.currentStage === 'university' && edu.university) {
+    const major = getUniversityMajorById(edu.university.majorId);
+    stageRigor = major?.rigor ?? 1;
+    stageRigorLabel = stageRigor >= 3 ? 'Intense Rigor' : stageRigor === 2 ? 'High Rigor' : 'Standard Rigor';
+    passingThreshold = UNIVERSITY_PASSING_GRADES;
+    activeFunding = edu.university.fundingType;
+  } else if (edu.currentStage === 'professional_school' && edu.professionalSchool) {
+    const prof = getProfessionalSchoolById(edu.professionalSchool.schoolId);
+    stageRigor = prof?.rigor ?? 2;
+    stageRigorLabel =
+      stageRigor >= 4
+        ? 'Extreme Rigor'
+        : stageRigor === 3
+          ? 'Intense Rigor'
+          : stageRigor === 2
+            ? 'High Rigor'
+            : 'Standard Rigor';
+    passingThreshold = PROFESSIONAL_PASSING_GRADES;
+    activeFunding = edu.professionalSchool.fundingType;
+  }
+
+  const workloadStage =
+    edu.currentStage === 'high_school' ||
+    edu.currentStage === 'university' ||
+    edu.currentStage === 'professional_school';
+
+  const currentJob = character.career?.currentJob;
+  const jobDrag =
+    workloadStage && currentJob
+      ? currentJob.type === 'full_time'
+        ? 4
+        : 2
+      : 0;
+
+  const clubDrag =
+    workloadStage &&
+    edu.activities.length >= MAX_CONCURRENT_ACTIVITIES &&
+    !edu.activities.some((a) => a.category === 'academics')
+      ? 1
+      : 0;
+
+  const scholarshipUpkeepThreshold =
+    activeFunding ? (SCHOLARSHIP_UPKEEP_THRESHOLDS[activeFunding] ?? null) : null;
+
+  return {
+    stageRigor,
+    stageRigorLabel,
+    jobDrag,
+    clubDrag,
+    passingThreshold,
+    scholarshipUpkeepThreshold,
+  };
+}
+
 export function createEmptyYearActions(): YearlyStudentActions {
   return {
     studiedHard: false,
@@ -82,14 +236,74 @@ export function createInitialEducation(): EducationProfile {
     university: null,
     professionalSchool: null,
     studentDebt: 0,
+    studyPace: 'steady',
+    academicProbationYears: 0,
+    scholarshipWarningIssued: false,
   };
 }
 
-/** Calculates natural yearly change in academic grades based on smarts. */
-function driftGrades(currentGrades: number, smarts: number): number {
-  const targetPull = Math.round((smarts - currentGrades) * 0.18);
-  const delta = targetPull + randomInt(-4, 4);
-  return clamp(currentGrades + delta);
+type AcademicProgressStage =
+  | 'elementary'
+  | 'middle_school'
+  | 'high_school'
+  | 'university'
+  | 'professional_school';
+
+/**
+ * Computes annual grade evolution and Study Pace stat effects based on school stage,
+ * major/program rigor, student Smarts, active effort, and concurrent job/club workload.
+ */
+function computeAnnualAcademicProgress(
+  character: CharacterProfile,
+  stage: AcademicProgressStage
+): { nextGrades: number; paceEffects: StatEffects } {
+  const edu = character.education;
+  const smarts = character.stats.smarts;
+  const pace: StudyPace = edu.studyPace ?? 'steady';
+  const paceMeta = STUDY_PACE_META[pace];
+  const studiedBonus = edu.yearActions.studiedHard ? 3 : 0;
+  const smartsOffset = Math.max(-4, Math.min(2, Math.round((smarts - 65) * 0.08)));
+
+  let rawGradeDelta = 0;
+
+  if (stage === 'elementary') {
+    const capTarget = Math.min(82, Math.round(smarts * 0.72 + 18));
+    const targetPull = Math.round((capTarget - edu.grades) * 0.18);
+    rawGradeDelta = targetPull + paceMeta.gradeDelta + studiedBonus + randomInt(-3, 3);
+  } else if (stage === 'middle_school') {
+    rawGradeDelta = -3 + smartsOffset + paceMeta.gradeDelta + studiedBonus + randomInt(-2, 2);
+  } else {
+    const workload = getAcademicWorkloadSummary(character);
+    const baseDrag =
+      stage === 'high_school'
+        ? -5
+        : stage === 'university'
+          ? -(6 + (workload.stageRigor || 1))
+          : -(7 + (workload.stageRigor || 2));
+
+    rawGradeDelta =
+      baseDrag +
+      smartsOffset +
+      paceMeta.gradeDelta +
+      studiedBonus -
+      workload.jobDrag -
+      workload.clubDrag +
+      randomInt(-2, 2);
+  }
+
+  const isHigherEd = stage === 'university' || stage === 'professional_school';
+  const paceEffects: StatEffects = {
+    happiness: paceMeta.happinessDeltaByStage[stage],
+    ...(paceMeta.smartsBonus > 0 ? { smarts: paceMeta.smartsBonus } : {}),
+    ...(isHigherEd && paceMeta.higherEdHealthDelta !== 0
+      ? { health: paceMeta.higherEdHealthDelta }
+      : {}),
+  };
+
+  return {
+    nextGrades: clamp(edu.grades + rawGradeDelta),
+    paceEffects,
+  };
 }
 
 /** Calculates natural yearly change in school popularity based on looks & happiness. */
@@ -364,8 +578,10 @@ export function progressEducationForYear(
     };
 
     const newSchoolName = generateSchoolName(character.city, 'middle_school');
+    const gradeStep = computeAnnualAcademicProgress(character, 'elementary');
+    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
-      driftGrades(edu.grades, character.stats.smarts) + (combinedEffects.grades ?? 0) - missedPenalty
+      gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
     const nextPopularity = clamp(
       driftPopularity(edu.popularity, character.stats.looks, character.stats.happiness) +
@@ -423,8 +639,10 @@ export function progressEducationForYear(
     };
 
     const newSchoolName = generateSchoolName(character.city, 'high_school');
+    const gradeStep = computeAnnualAcademicProgress(character, 'middle_school');
+    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
-      driftGrades(edu.grades, character.stats.smarts) + (combinedEffects.grades ?? 0) - missedPenalty
+      gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
     const nextPopularity = clamp(
       driftPopularity(edu.popularity, character.stats.looks, character.stats.happiness) +
@@ -469,8 +687,10 @@ export function progressEducationForYear(
   // 4. Age 18: Graduate from High School
   if (nextAge === 18 && edu.currentStage === 'high_school') {
     const prevConfig = SCHOOL_STAGE_CONFIG.high_school;
+    const gradeStep = computeAnnualAcademicProgress(character, 'high_school');
+    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const finalGrades = clamp(
-      driftGrades(edu.grades, character.stats.smarts) + (combinedEffects.grades ?? 0) - missedPenalty
+      gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
     const gradeMeta = getLetterGradeMeta(finalGrades);
     const diplomaTitle =
@@ -524,21 +744,135 @@ export function progressEducationForYear(
   // 5. University Progression (4-Year Undergraduate Degree)
   if (edu.currentStage === 'university' && edu.university) {
     const uni = edu.university;
+    const gradeStep = computeAnnualAcademicProgress(character, 'university');
+    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
-      driftGrades(edu.grades, character.stats.smarts) + (combinedEffects.grades ?? 0)
+      gradeStep.nextGrades + (combinedEffects.grades ?? 0)
     );
     const nextPopularity = clamp(
       driftPopularity(edu.popularity, character.stats.looks, character.stats.happiness) +
         (combinedEffects.popularity ?? 0)
     );
 
-    // Accrue annual tuition onto studentDebt if funded by student loans
-    const addedDebt = uni.fundingType === 'student_loan' ? uni.tuitionPerYear : 0;
+    const isFinalUniYear = uni.year >= uni.totalYears;
+    let nextFundingType: TuitionFunding = uni.fundingType;
+    let nextScholarshipWarning = edu.scholarshipWarningIssued ?? false;
+    let nextProbationYears = edu.academicProbationYears ?? 0;
+    let isDismissed = false;
+
+    if (nextGrades < UNIVERSITY_PASSING_GRADES) {
+      if (nextProbationYears >= 1 || isFinalUniYear) {
+        isDismissed = true;
+      } else {
+        nextProbationYears = 1;
+        events.push({
+          id: createId(),
+          age: nextAge,
+          year: nextYear,
+          title: 'Academic Probation Warning',
+          message: `Your university GPA fell to ${nextGrades}% (below the ${UNIVERSITY_PASSING_GRADES}% minimum at ${uni.universityName}). Bring your grades up next year or face academic dismissal!`,
+          category: 'education',
+          icon: '⚠️',
+        });
+        combinedEffects = mergeStatEffects(combinedEffects, { happiness: -6 });
+      }
+    } else {
+      nextProbationYears = 0;
+    }
+
+    const upkeepThreshold = SCHOLARSHIP_UPKEEP_THRESHOLDS[nextFundingType];
+    if (!isDismissed && upkeepThreshold !== undefined) {
+      if (nextGrades < upkeepThreshold) {
+        if (!nextScholarshipWarning) {
+          nextScholarshipWarning = true;
+          events.push({
+            id: createId(),
+            age: nextAge,
+            year: nextYear,
+            title: 'Scholarship At Risk',
+            message: `Your GPA (${nextGrades}%) slipped below the ${upkeepThreshold}% upkeep threshold at ${uni.universityName}. Raise it next year or your scholarship will be revoked!`,
+            category: 'education',
+            icon: '⚠️',
+          });
+        } else {
+          nextFundingType = 'student_loan';
+          nextScholarshipWarning = false;
+          events.push({
+            id: createId(),
+            age: nextAge,
+            year: nextYear,
+            title: 'Scholarship Revoked',
+            message: `After two consecutive years below ${upkeepThreshold}%, ${uni.universityName} revoked your scholarship. Tuition for this year onward is covered by Student Loans ($${uni.tuitionPerYear.toLocaleString()}/yr).`,
+            category: 'education',
+            icon: '💳',
+          });
+        }
+      } else {
+        nextScholarshipWarning = false;
+      }
+    }
+
+    // Accrue annual tuition onto studentDebt based on active/updated funding tier
+    const addedDebt =
+      nextFundingType === 'student_loan'
+        ? uni.tuitionPerYear
+        : nextFundingType === 'scholarship_partial'
+          ? Math.round(uni.tuitionPerYear * 0.5)
+          : 0;
     const nextStudentDebt = edu.studentDebt + addedDebt;
 
+    if (isDismissed) {
+      const dismissedEntry: SchoolHistoryEntry = {
+        id: createId(),
+        stage: 'university',
+        stageLabel: uni.degreeTitle,
+        schoolName: uni.universityName,
+        startAge: edu.stageStartAge ?? nextAge - uni.year,
+        endAge: nextAge,
+        finalGrades: nextGrades,
+        status: 'dismissed',
+      };
+
+      events.push({
+        id: createId(),
+        age: nextAge,
+        year: nextYear,
+        title: 'Academically Dismissed',
+        message: `You failed to meet the ${UNIVERSITY_PASSING_GRADES}% academic standing requirement at ${uni.universityName} (${nextGrades}%) and were dismissed without a degree.`,
+        category: 'education',
+        icon: '📉',
+      });
+      combinedEffects = mergeStatEffects(combinedEffects, { happiness: -10 });
+
+      return {
+        education: {
+          ...edu,
+          currentStage: 'graduated',
+          schoolName: null,
+          stageStartAge: null,
+          yearInStage: 0,
+          totalYearsInStage: 0,
+          gradeLevelLabel: 'Academically Dismissed',
+          grades: nextGrades,
+          popularity: nextPopularity,
+          history: [...edu.history, dismissedEntry],
+          yearActions: resetActions,
+          activities: [],
+          disciplines: activityPass.updatedDisciplines,
+          university: null,
+          studentDebt: nextStudentDebt,
+          academicProbationYears: 0,
+          scholarshipWarningIssued: false,
+        },
+        events,
+        statEffects: combinedEffects,
+      };
+    }
+
     // Check if completing Senior Year (Year 4 of 4)
-    if (uni.year >= uni.totalYears) {
+    if (isFinalUniYear) {
       const gradeMeta = getLetterGradeMeta(nextGrades);
+      const earnedHonors = nextGrades >= 90;
       const completedEntry: SchoolHistoryEntry = {
         id: createId(),
         stage: 'university',
@@ -555,14 +889,14 @@ export function progressEducationForYear(
         age: nextAge,
         year: nextYear,
         title: 'University Graduation!',
-        message: `You graduated from ${uni.universityName} with a ${gradeMeta.letter} GPA (${nextGrades}%) and earned your ${uni.degreeTitle}!`,
+        message: `You graduated${earnedHonors ? ' With Honors' : ''} from ${uni.universityName} with a ${gradeMeta.letter} GPA (${nextGrades}%) and earned your ${uni.degreeTitle}!`,
         category: 'education',
         icon: '🎓',
       });
 
       combinedEffects = mergeStatEffects(combinedEffects, {
         smarts: 5,
-        happiness: 8,
+        happiness: 8 + (earnedHonors ? 4 : 0),
       });
 
       return {
@@ -583,6 +917,8 @@ export function progressEducationForYear(
           disciplines: activityPass.updatedDisciplines,
           university: null,
           studentDebt: nextStudentDebt,
+          academicProbationYears: 0,
+          scholarshipWarningIssued: false,
         },
         events,
         statEffects: combinedEffects,
@@ -607,8 +943,11 @@ export function progressEducationForYear(
         university: {
           ...uni,
           year: nextUniYear,
+          fundingType: nextFundingType,
         },
         studentDebt: nextStudentDebt,
+        academicProbationYears: nextProbationYears,
+        scholarshipWarningIssued: nextScholarshipWarning,
       },
       events,
       statEffects: combinedEffects,
@@ -618,20 +957,134 @@ export function progressEducationForYear(
   // 6. Professional & Graduate School Progression (Medical, Law, Flight, etc.)
   if (edu.currentStage === 'professional_school' && edu.professionalSchool) {
     const prof = edu.professionalSchool;
+    const gradeStep = computeAnnualAcademicProgress(character, 'professional_school');
+    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
-      driftGrades(edu.grades, character.stats.smarts) + (combinedEffects.grades ?? 0)
+      gradeStep.nextGrades + (combinedEffects.grades ?? 0)
     );
     const nextPopularity = clamp(
       driftPopularity(edu.popularity, character.stats.looks, character.stats.happiness) +
         (combinedEffects.popularity ?? 0)
     );
 
-    const addedDebt = prof.fundingType === 'student_loan' ? prof.tuitionPerYear : 0;
+    const isFinalProfYear = prof.year >= prof.totalYears;
+    let nextFundingType: TuitionFunding = prof.fundingType;
+    let nextScholarshipWarning = edu.scholarshipWarningIssued ?? false;
+    let nextProbationYears = edu.academicProbationYears ?? 0;
+    let isDismissed = false;
+
+    if (nextGrades < PROFESSIONAL_PASSING_GRADES) {
+      if (nextProbationYears >= 1 || isFinalProfYear) {
+        isDismissed = true;
+      } else {
+        nextProbationYears = 1;
+        events.push({
+          id: createId(),
+          age: nextAge,
+          year: nextYear,
+          title: 'Academic Probation Warning',
+          message: `Your standing at ${prof.schoolName} dropped to ${nextGrades}% (below the ${PROFESSIONAL_PASSING_GRADES}% minimum). Improve your grades next year or face dismissal!`,
+          category: 'education',
+          icon: '⚠️',
+        });
+        combinedEffects = mergeStatEffects(combinedEffects, { happiness: -6 });
+      }
+    } else {
+      nextProbationYears = 0;
+    }
+
+    const upkeepThreshold = SCHOLARSHIP_UPKEEP_THRESHOLDS[nextFundingType];
+    if (!isDismissed && upkeepThreshold !== undefined) {
+      if (nextGrades < upkeepThreshold) {
+        if (!nextScholarshipWarning) {
+          nextScholarshipWarning = true;
+          events.push({
+            id: createId(),
+            age: nextAge,
+            year: nextYear,
+            title: 'Scholarship At Risk',
+            message: `Your GPA (${nextGrades}%) dropped below the ${upkeepThreshold}% upkeep threshold at ${prof.schoolName}. Raise it next year or lose your scholarship!`,
+            category: 'education',
+            icon: '⚠️',
+          });
+        } else {
+          nextFundingType = 'student_loan';
+          nextScholarshipWarning = false;
+          events.push({
+            id: createId(),
+            age: nextAge,
+            year: nextYear,
+            title: 'Scholarship Revoked',
+            message: `After two consecutive years below ${upkeepThreshold}%, ${prof.schoolName} revoked your fellowship. Tuition is now billed to Student Loans ($${prof.tuitionPerYear.toLocaleString()}/yr).`,
+            category: 'education',
+            icon: '💳',
+          });
+        }
+      } else {
+        nextScholarshipWarning = false;
+      }
+    }
+
+    const addedDebt =
+      nextFundingType === 'student_loan'
+        ? prof.tuitionPerYear
+        : nextFundingType === 'scholarship_partial'
+          ? Math.round(prof.tuitionPerYear * 0.5)
+          : 0;
     const nextStudentDebt = edu.studentDebt + addedDebt;
 
+    if (isDismissed) {
+      const dismissedEntry: SchoolHistoryEntry = {
+        id: createId(),
+        stage: 'professional_school',
+        stageLabel: prof.degreeAwarded,
+        schoolName: prof.schoolName,
+        startAge: edu.stageStartAge ?? nextAge - prof.year,
+        endAge: nextAge,
+        finalGrades: nextGrades,
+        status: 'dismissed',
+      };
+
+      events.push({
+        id: createId(),
+        age: nextAge,
+        year: nextYear,
+        title: 'Academically Dismissed',
+        message: `You failed to maintain the ${PROFESSIONAL_PASSING_GRADES}% minimum average at ${prof.schoolName} (${nextGrades}%) and were dismissed from the program.`,
+        category: 'education',
+        icon: '📉',
+      });
+      combinedEffects = mergeStatEffects(combinedEffects, { happiness: -10 });
+
+      return {
+        education: {
+          ...edu,
+          currentStage: 'graduated',
+          schoolName: null,
+          stageStartAge: null,
+          yearInStage: 0,
+          totalYearsInStage: 0,
+          gradeLevelLabel: 'Academically Dismissed',
+          grades: nextGrades,
+          popularity: nextPopularity,
+          history: [...edu.history, dismissedEntry],
+          yearActions: resetActions,
+          activities: [],
+          disciplines: activityPass.updatedDisciplines,
+          professionalSchool: null,
+          studentDebt: nextStudentDebt,
+          academicProbationYears: 0,
+          scholarshipWarningIssued: false,
+        },
+        events,
+        statEffects: combinedEffects,
+      };
+    }
+
     // Check if completing final year
-    if (prof.year >= prof.totalYears) {
+    if (isFinalProfYear) {
       const gradeMeta = getLetterGradeMeta(nextGrades);
+      const earnedHonors = nextGrades >= 90;
       const completedEntry: SchoolHistoryEntry = {
         id: createId(),
         stage: 'professional_school',
@@ -648,14 +1101,14 @@ export function progressEducationForYear(
         age: nextAge,
         year: nextYear,
         title: `${prof.programName} Graduation!`,
-        message: `You successfully completed ${prof.schoolName} with a ${gradeMeta.letter} average (${nextGrades}%) and earned your ${prof.degreeAwarded}!`,
+        message: `You successfully completed ${prof.schoolName}${earnedHonors ? ' With Honors' : ''} with a ${gradeMeta.letter} average (${nextGrades}%) and earned your ${prof.degreeAwarded}!`,
         category: 'education',
         icon: '🎓',
       });
 
       combinedEffects = mergeStatEffects(combinedEffects, {
         smarts: 6,
-        happiness: 10,
+        happiness: 10 + (earnedHonors ? 4 : 0),
       });
 
       return {
@@ -676,6 +1129,8 @@ export function progressEducationForYear(
           disciplines: activityPass.updatedDisciplines,
           professionalSchool: null,
           studentDebt: nextStudentDebt,
+          academicProbationYears: 0,
+          scholarshipWarningIssued: false,
         },
         events,
         statEffects: combinedEffects,
@@ -698,8 +1153,11 @@ export function progressEducationForYear(
         professionalSchool: {
           ...prof,
           year: nextProfYear,
+          fundingType: nextFundingType,
         },
         studentDebt: nextStudentDebt,
+        academicProbationYears: nextProbationYears,
+        scholarshipWarningIssued: nextScholarshipWarning,
       },
       events,
       statEffects: combinedEffects,
@@ -716,8 +1174,10 @@ export function progressEducationForYear(
     const config = SCHOOL_STAGE_CONFIG[stageKey];
     const yearInStage = nextAge - config.startAge + 1;
     const gradeLevelLabel = config.gradeLabelsByAge[nextAge] || edu.gradeLevelLabel;
+    const gradeStep = computeAnnualAcademicProgress(character, stageKey);
+    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
-      driftGrades(edu.grades, character.stats.smarts) + (combinedEffects.grades ?? 0) - missedPenalty
+      gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
     const nextPopularity = clamp(
       driftPopularity(edu.popularity, character.stats.looks, character.stats.happiness) +
@@ -912,9 +1372,9 @@ export function performStudyHarder(character: CharacterProfile): StudentActionRe
   const { education: edu, age, birthYear } = character;
 
   const rawEffects: StatEffects = {
-    grades: randomInt(6, 12),
-    smarts: randomInt(1, 3),
-    happiness: -randomInt(3, 5),
+    grades: randomInt(6, 10),
+    smarts: randomInt(1, 2),
+    happiness: -randomInt(4, 6),
   };
 
   const narratives: Record<ActiveSchoolStage | 'university', string[]> = {
@@ -1074,8 +1534,8 @@ export function performAskForTutor(character: CharacterProfile): StudentActionRe
 
   if (isApproved) {
     const rawEffects: StatEffects = {
-      grades: randomInt(12, 18),
-      smarts: randomInt(2, 4),
+      grades: randomInt(10, 15),
+      smarts: randomInt(2, 3),
       parents: 3,
       happiness: 2,
     };
@@ -1822,14 +2282,16 @@ export interface MajorEligibilityCheck {
   hasDisciplineBonus: boolean;
   disciplineYears: number;
   qualifiesMeritScholarship: boolean;
+  qualifiesPartialScholarship: boolean;
   qualifiesAthleticScholarship: boolean;
+  meritScholarshipApprovalChance: number;
   alreadyEarned?: boolean;
   reasonIfIneligible?: string;
 }
 
 /**
  * Evaluates whether the character meets admissions requirements for a University Major,
- * and whether they qualify for a Full Academic Merit or Full Athletic Scholarship.
+ * and whether they qualify for a 50% Partial Merit, competitive 100% Full Merit, or Athletic Scholarship.
  */
 export function evaluateMajorEligibility(
   character: CharacterProfile,
@@ -1877,23 +2339,54 @@ export function evaluateMajorEligibility(
     reasonIfIneligible = `Requires ${major.minHealth} Health`;
   }
 
+  const hasDistinction = Object.values(edu.disciplines || {}).some(
+    (d) => d.highestRole !== 'member' || d.trophiesWon > 0
+  );
+
+  const qualifiesPartialScholarship =
+    isAdmissible && edu.grades >= 86 && stats.smarts >= 75;
+
   const qualifiesMeritScholarship =
-    isAdmissible && edu.grades >= 88 && stats.smarts >= 74;
+    isAdmissible &&
+    edu.grades >= 93 &&
+    stats.smarts >= 85 &&
+    (hasDisciplineBonus || hasDistinction || edu.grades >= 96);
+
+  const meritScholarshipApprovalChance = qualifiesMeritScholarship
+    ? Math.min(
+        0.92,
+        Number(
+          (
+            0.55 +
+            (edu.grades >= 96 ? 0.15 : 0) +
+            (stats.smarts >= 92 ? 0.1 : 0) +
+            (hasDistinction ? 0.15 : 0)
+          ).toFixed(2)
+        )
+      )
+    : 0;
 
   const soccerRec = edu.disciplines.soccer;
   const bballRec = edu.disciplines.basketball;
   const qualifiesAthleticScholarship =
     isAdmissible &&
-    stats.health >= 65 &&
-    ((soccerRec && (soccerRec.highestRole === 'captain' || soccerRec.totalYears >= 4)) ||
-      (bballRec && (bballRec.highestRole === 'captain' || bballRec.totalYears >= 4)));
+    stats.health >= 72 &&
+    edu.grades >= 68 &&
+    ((soccerRec &&
+      (soccerRec.highestRole === 'captain' ||
+        (soccerRec.totalYears >= 4 && soccerRec.trophiesWon >= 1))) ||
+      (bballRec &&
+        (bballRec.highestRole === 'captain' ||
+          (bballRec.totalYears >= 4 && bballRec.trophiesWon >= 1))));
 
   return {
     isAdmissible,
     hasDisciplineBonus,
     disciplineYears: discYears,
     qualifiesMeritScholarship,
+    qualifiesPartialScholarship,
     qualifiesAthleticScholarship,
+    meritScholarshipApprovalChance,
     alreadyEarned,
     reasonIfIneligible,
   };
@@ -1907,12 +2400,13 @@ export interface UniversityEnrollmentResult {
 
 /**
  * Enrolls the character in a 4-year undergraduate degree program with the chosen
- * funding method ('scholarship', 'parents', or 'student_loan').
+ * funding method ('scholarship', 'scholarship_partial', 'parents', or 'student_loan').
  */
 export function enrollInUniversity(
   character: CharacterProfile,
   majorId: string,
-  fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+  fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan',
+  rng: () => number = Math.random
 ): UniversityEnrollmentResult {
   const major = getUniversityMajorById(majorId);
   if (!major) {
@@ -1946,12 +2440,45 @@ export function enrollInUniversity(
   const { parents, city, age, birthYear } = character;
   let resolvedFunding: TuitionFunding = 'student_loan';
 
-  // 1. Scholarship Check
+  // 1a. 50% Partial Merit Scholarship Check
+  if (fundingMethod === 'scholarship_partial') {
+    if (eligibility.qualifiesPartialScholarship) {
+      resolvedFunding = 'scholarship_partial';
+    } else {
+      return {
+        character,
+        enrolled: false,
+        outcome: {
+          title: 'Partial Scholarship Denied',
+          subtitle: major.name,
+          message: `The 50% Merit Scholarship requires at least 86% High School Grades and 75 Smarts (you had ${character.education.grades}% Grades).`,
+          icon: '📋',
+          appliedEffects: {},
+        },
+      };
+    }
+  }
+
+  // 1b. 100% Full Scholarship Check
   if (fundingMethod === 'scholarship') {
-    if (eligibility.qualifiesMeritScholarship) {
-      resolvedFunding = 'scholarship_merit';
-    } else if (eligibility.qualifiesAthleticScholarship) {
+    if (eligibility.qualifiesAthleticScholarship) {
       resolvedFunding = 'scholarship_athletic';
+    } else if (eligibility.qualifiesMeritScholarship) {
+      if (rng() < eligibility.meritScholarshipApprovalChance) {
+        resolvedFunding = 'scholarship_merit';
+      } else {
+        return {
+          character,
+          enrolled: false,
+          outcome: {
+            title: 'Full-Ride Committee Declined',
+            subtitle: major.name,
+            message: `Competition was fierce (${Math.round(eligibility.meritScholarshipApprovalChance * 100)}% odds) and another finalist took the 100% full ride. You still qualify for the 50% Merit Scholarship, Parents, or a Student Loan!`,
+            icon: '📋',
+            appliedEffects: {},
+          },
+        };
+      }
     } else {
       return {
         character,
@@ -1959,7 +2486,7 @@ export function enrollInUniversity(
         outcome: {
           title: 'Scholarship Denied',
           subtitle: major.name,
-          message: `The scholarship committee reviewed your file, but your high school grades (${character.education.grades}%) and athletic record didn't qualify for a full-ride scholarship. Try asking your parents or applying with a Student Loan!`,
+          message: `Full-ride merit scholarships require 93%+ High School grades, 85+ Smarts, and extracurricular honors (or varsity captaincy). Try the 50% Merit Scholarship, Parents, or a Student Loan!`,
           icon: '📋',
           appliedEffects: {},
         },
@@ -2001,10 +2528,22 @@ export function enrollInUniversity(
     resolvedFunding = 'parents';
   }
 
-  // 3. Successfully Enrolled in University!
+  // 3. Successfully Enrolled in University! Reset to realistic college freshman baseline.
   const universityName = generateUniversityName(city);
   const fundingMeta = getTuitionFundingMeta(resolvedFunding);
-  const initialYearDebt = resolvedFunding === 'student_loan' ? major.tuitionPerYear : 0;
+  const initialYearDebt =
+    resolvedFunding === 'student_loan'
+      ? major.tuitionPerYear
+      : resolvedFunding === 'scholarship_partial'
+        ? Math.round(major.tuitionPerYear * 0.5)
+        : 0;
+  const initialUniGrades = Math.max(
+    62,
+    Math.min(
+      78,
+      Math.round(58 + character.stats.smarts * 0.18 + (character.education.grades - 70) * 0.25)
+    )
+  );
 
   const universityProfile: UniversityProfile = {
     universityName,
@@ -2026,12 +2565,14 @@ export function enrollInUniversity(
 
   const fundingNarrative =
     resolvedFunding === 'scholarship_merit'
-      ? `You were awarded a 100% Full Academic Merit Scholarship!`
-      : resolvedFunding === 'scholarship_athletic'
-      ? `You were signed on a 100% Full Athletic Division Scholarship!`
-      : resolvedFunding === 'parents'
-      ? `Your parents proudly agreed to cover your entire $${(major.tuitionPerYear * 4).toLocaleString()} university tuition!`
-      : `You financed your studies with a deferred government student loan ($${major.tuitionPerYear.toLocaleString()}/yr).`;
+      ? `You were awarded a competitive 100% Full Academic Merit Scholarship (maintain 85%+ GPA)!`
+      : resolvedFunding === 'scholarship_partial'
+        ? `You secured a 50% Academic Merit Scholarship (maintain 78%+ GPA; remaining $${Math.round(major.tuitionPerYear * 0.5).toLocaleString()}/yr via loan).`
+        : resolvedFunding === 'scholarship_athletic'
+          ? `You were signed on a 100% Full Athletic Division Scholarship (maintain 68%+ GPA)!`
+          : resolvedFunding === 'parents'
+            ? `Your parents proudly agreed to cover your entire $${(major.tuitionPerYear * 4).toLocaleString()} university tuition!`
+            : `You financed your studies with a deferred government student loan ($${major.tuitionPerYear.toLocaleString()}/yr).`;
 
   const message = `You enrolled at ${universityName} to pursue a ${major.degreeTitle}! ${fundingNarrative}`;
 
@@ -2058,10 +2599,14 @@ export function enrollInUniversity(
         yearInStage: 1,
         totalYearsInStage: UNIVERSITY_TOTAL_YEARS,
         gradeLevelLabel: `${UNIVERSITY_YEAR_LABELS[1]} • ${major.name}`,
+        grades: initialUniGrades,
         yearActions: createEmptyYearActions(),
         activities: [],
         university: universityProfile,
         studentDebt: updated.education.studentDebt + initialYearDebt,
+        studyPace: updated.education.studyPace ?? 'steady',
+        academicProbationYears: 0,
+        scholarshipWarningIssued: false,
       },
       timeline: [...updated.timeline, journalEvent],
     }),
@@ -2084,6 +2629,8 @@ export interface ProfessionalSchoolEligibility {
   hasRequiredDegree: boolean;
   missingDegreeName?: string;
   qualifiesMeritScholarship: boolean;
+  qualifiesPartialScholarship: boolean;
+  meritScholarshipApprovalChance: number;
   alreadyEarned?: boolean;
   reasonIfIneligible?: string;
 }
@@ -2163,14 +2710,32 @@ export function evaluateProfessionalSchoolEligibility(
     reasonIfIneligible = `Requires ${school.minHealth} Health (Physical Exam)`;
   }
 
+  const qualifiesPartialScholarship =
+    isAdmissible && edu.grades >= 88 && stats.smarts >= 78;
+
   const qualifiesMeritScholarship =
-    isAdmissible && edu.grades >= 90 && stats.smarts >= 80;
+    isAdmissible && edu.grades >= 94 && stats.smarts >= 88;
+
+  const meritScholarshipApprovalChance = qualifiesMeritScholarship
+    ? Math.min(
+        0.85,
+        Number(
+          (
+            0.5 +
+            (edu.grades >= 97 ? 0.15 : 0) +
+            (stats.smarts >= 93 ? 0.15 : 0)
+          ).toFixed(2)
+        )
+      )
+    : 0;
 
   return {
     isAdmissible,
     hasRequiredDegree,
     missingDegreeName,
     qualifiesMeritScholarship,
+    qualifiesPartialScholarship,
+    meritScholarshipApprovalChance,
     alreadyEarned,
     reasonIfIneligible,
   };
@@ -2182,7 +2747,8 @@ export function evaluateProfessionalSchoolEligibility(
 export function enrollInProfessionalSchool(
   character: CharacterProfile,
   schoolId: string,
-  fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+  fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan',
+  rng: () => number = Math.random
 ): UniversityEnrollmentResult {
   const template = getProfessionalSchoolById(schoolId);
   if (!template) {
@@ -2216,9 +2782,41 @@ export function enrollInProfessionalSchool(
   const { parents, city, age, birthYear } = character;
   let resolvedFunding: TuitionFunding = 'student_loan';
 
+  if (fundingMethod === 'scholarship_partial') {
+    if (eligibility.qualifiesPartialScholarship) {
+      resolvedFunding = 'scholarship_partial';
+    } else {
+      return {
+        character,
+        enrolled: false,
+        outcome: {
+          title: 'Partial Fellowship Denied',
+          subtitle: template.name,
+          message: `The 50% Graduate Fellowship requires 88%+ Grades and 78+ Smarts (you had ${character.education.grades}% Grades).`,
+          icon: '📋',
+          appliedEffects: {},
+        },
+      };
+    }
+  }
+
   if (fundingMethod === 'scholarship') {
     if (eligibility.qualifiesMeritScholarship) {
-      resolvedFunding = 'scholarship_merit';
+      if (rng() < eligibility.meritScholarshipApprovalChance) {
+        resolvedFunding = 'scholarship_merit';
+      } else {
+        return {
+          character,
+          enrolled: false,
+          outcome: {
+            title: 'Fellowship Committee Declined',
+            subtitle: template.name,
+            message: `Competition for the 100% Presidential Fellowship was fierce (${Math.round(eligibility.meritScholarshipApprovalChance * 100)}% odds). You still qualify for the 50% Merit Fellowship, Parents, or a Student Loan!`,
+            icon: '📋',
+            appliedEffects: {},
+          },
+        };
+      }
     } else {
       return {
         character,
@@ -2226,7 +2824,7 @@ export function enrollInProfessionalSchool(
         outcome: {
           title: 'Scholarship Denied',
           subtitle: template.name,
-          message: `The scholarship committee declined your merit request (${character.education.grades}% Grades). Try asking your parents or using a Professional Student Loan!`,
+          message: `Presidential Fellowships require 94%+ Grades and 88+ Smarts (${character.education.grades}% Grades). Try the 50% Fellowship, Parents, or a Student Loan!`,
           icon: '📋',
           appliedEffects: {},
         },
@@ -2264,7 +2862,19 @@ export function enrollInProfessionalSchool(
 
   const schoolName = generateProfessionalSchoolName(city, template.id);
   const fundingMeta = getTuitionFundingMeta(resolvedFunding);
-  const initialYearDebt = resolvedFunding === 'student_loan' ? template.tuitionPerYear : 0;
+  const initialYearDebt =
+    resolvedFunding === 'student_loan'
+      ? template.tuitionPerYear
+      : resolvedFunding === 'scholarship_partial'
+        ? Math.round(template.tuitionPerYear * 0.5)
+        : 0;
+  const initialProfGrades = Math.max(
+    60,
+    Math.min(
+      76,
+      Math.round(56 + character.stats.smarts * 0.18 + (character.education.grades - 70) * 0.22)
+    )
+  );
 
   const profProfile: ProfessionalSchoolProfile = {
     schoolId: template.id,
@@ -2286,10 +2896,12 @@ export function enrollInProfessionalSchool(
 
   const fundingNarrative =
     resolvedFunding === 'scholarship_merit'
-      ? `You were awarded a prestigious 100% Professional Merit Scholarship!`
-      : resolvedFunding === 'parents'
-      ? `Your parents proudly agreed to sponsor your entire tuition ($${(template.tuitionPerYear * template.durationYears).toLocaleString()})!`
-      : `You secured a deferred professional student loan ($${template.tuitionPerYear.toLocaleString()}/yr).`;
+      ? `You were awarded a prestigious 100% Presidential Merit Fellowship (maintain 85%+ GPA)!`
+      : resolvedFunding === 'scholarship_partial'
+        ? `You secured a 50% Graduate Merit Fellowship (maintain 78%+ GPA; remaining $${Math.round(template.tuitionPerYear * 0.5).toLocaleString()}/yr via loan).`
+        : resolvedFunding === 'parents'
+          ? `Your parents proudly agreed to sponsor your entire tuition ($${(template.tuitionPerYear * template.durationYears).toLocaleString()})!`
+          : `You secured a deferred professional student loan ($${template.tuitionPerYear.toLocaleString()}/yr).`;
 
   const message = `You enrolled at ${schoolName} to pursue your ${template.degreeAwarded}! ${fundingNarrative}`;
 
@@ -2325,10 +2937,14 @@ export function enrollInProfessionalSchool(
         yearInStage: 1,
         totalYearsInStage: template.durationYears,
         gradeLevelLabel: `Year 1 of ${template.durationYears} • ${template.name}`,
+        grades: initialProfGrades,
         yearActions: createEmptyYearActions(),
         activities: [],
         professionalSchool: profProfile,
         studentDebt: updated.education.studentDebt + initialYearDebt,
+        studyPace: updated.education.studyPace ?? 'steady',
+        academicProbationYears: 0,
+        scholarshipWarningIssued: false,
       },
       timeline: [...updated.timeline, journalEvent],
     }),

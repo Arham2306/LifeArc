@@ -28,10 +28,13 @@ export type ActivityRole = 'member' | 'captain' | 'president' | 'lead';
 
 export type TuitionFunding =
   | 'scholarship_merit'
+  | 'scholarship_partial'
   | 'scholarship_athletic'
   | 'parents'
   | 'student_loan'
   | 'self_paid';
+
+export type StudyPace = 'coast' | 'steady' | 'grind';
 
 export interface DisciplineRecord {
   disciplineId: DisciplineId;
@@ -83,6 +86,7 @@ export interface UniversityMajor {
   minGrades: number;
   minSmarts: number;
   minHealth?: number;
+  rigor?: 1 | 2 | 3 | 4;
   description: string;
   careerUnlocks: string;
 }
@@ -109,6 +113,7 @@ export interface ProfessionalSchoolTemplate {
   minGrades: number;
   minSmarts: number;
   minHealth?: number;
+  rigor?: 1 | 2 | 3 | 4;
   tuitionPerYear: number;
   description: string;
   careerUnlocks: string;
@@ -133,7 +138,7 @@ export interface SchoolHistoryEntry {
   startAge: number;
   endAge: number;
   finalGrades: number;
-  status: 'graduated' | 'dropped_out' | 'expelled';
+  status: 'graduated' | 'dropped_out' | 'expelled' | 'dismissed';
 }
 
 export interface YearlyStudentActions {
@@ -181,6 +186,12 @@ export interface EducationProfile {
   expelledFromStages?: ('university' | 'professional_school')[];
   /** Idempotency guard recording the last court case applied to education state. */
   lastCrimeConsequenceCaseId?: string;
+  /** Ongoing study pace chosen by the student (defaults to 'steady'). */
+  studyPace?: StudyPace;
+  /** Consecutive higher-education years finished below the passing GPA threshold. */
+  academicProbationYears?: number;
+  /** True after a 1-year grace warning when grades drop below scholarship upkeep requirements. */
+  scholarshipWarningIssued?: boolean;
 }
 
 export type SchoolMilestoneType =

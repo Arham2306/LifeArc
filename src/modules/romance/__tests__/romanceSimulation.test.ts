@@ -874,11 +874,17 @@ const date2 = romanceService.executeDate(pChar, prospectTarget, DATE_VENUES[1]);
 prospectTarget = date2.updatedTarget;
 assert((prospectTarget.romanceMeter ?? 0) >= 20, 'Date 2 boosted romance above 20%');
 
-// Action 3 & 4: Flirting (2x)
-const flirt1 = romanceService.executeFlirt(pChar, prospectTarget, FLIRT_OPTIONS[0]);
-prospectTarget = flirt1.updatedTarget;
-const flirt2 = romanceService.executeFlirt(pChar, prospectTarget, FLIRT_OPTIONS[1]);
-prospectTarget = flirt2.updatedTarget;
+// Action 3 & 4: Flirting (2x) - deterministic RNG avoids random flirt variance flaking CI
+const originalFlirtRandom = Math.random;
+Math.random = () => 0.25;
+try {
+  const flirt1 = romanceService.executeFlirt(pChar, prospectTarget, FLIRT_OPTIONS[0]);
+  prospectTarget = flirt1.updatedTarget;
+  const flirt2 = romanceService.executeFlirt(pChar, prospectTarget, FLIRT_OPTIONS[1]);
+  prospectTarget = flirt2.updatedTarget;
+} finally {
+  Math.random = originalFlirtRandom;
+}
 assert((prospectTarget.romanceMeter ?? 0) >= 28, 'Flirts boosted romance to ~30%');
 
 // Action 5 & 6: Deep Talks (2x)

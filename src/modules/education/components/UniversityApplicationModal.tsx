@@ -13,7 +13,7 @@ interface UniversityApplicationModalProps {
   character: CharacterProfile;
   onEnroll: (
     majorId: string,
-    fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+    fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan'
   ) => void;
   onClose: () => void;
 }
@@ -39,7 +39,7 @@ export const UniversityApplicationModal: React.FC<
   };
 
   const handleConfirmFunding = (
-    fundingMethod: 'scholarship' | 'parents' | 'student_loan'
+    fundingMethod: 'scholarship' | 'scholarship_partial' | 'parents' | 'student_loan'
   ) => {
     if (!selectedMajorId) return;
     onEnroll(selectedMajorId, fundingMethod);
@@ -153,13 +153,19 @@ export const UniversityApplicationModal: React.FC<
                       </Badge>
                     )}
 
-                    {(check.qualifiesMeritScholarship ||
-                      check.qualifiesAthleticScholarship) &&
-                      check.isAdmissible && (
-                        <Badge variant="sky" size="xs">
-                          🏆 Scholarship Eligible!
-                        </Badge>
-                      )}
+                    {check.isAdmissible &&
+                    (check.qualifiesMeritScholarship || check.qualifiesAthleticScholarship) ? (
+                      <Badge variant="emerald" size="xs">
+                        🏆{' '}
+                        {check.qualifiesAthleticScholarship
+                          ? 'Athletic Scholarship'
+                          : `Full-Ride (${Math.round(check.meritScholarshipApprovalChance * 100)}%)`}
+                      </Badge>
+                    ) : check.isAdmissible && check.qualifiesPartialScholarship ? (
+                      <Badge variant="sky" size="xs">
+                        🏅 50% Scholarship
+                      </Badge>
+                    ) : null}
                   </div>
 
                   <p className="text-[11px] font-bold text-slate-600 leading-snug">
@@ -192,15 +198,27 @@ export const UniversityApplicationModal: React.FC<
             selectedEligibility.qualifiesMeritScholarship ||
             selectedEligibility.qualifiesAthleticScholarship
           }
-          scholarshipLabel="Apply for Full Scholarship"
-          scholarshipNote={
-            selectedEligibility.qualifiesMeritScholarship
-              ? 'Qualified for 100% Academic Merit Scholarship!'
-              : selectedEligibility.qualifiesAthleticScholarship
-              ? 'Qualified for 100% Athletic Division Scholarship!'
-              : 'Requires 88%+ Grades & 74+ Smarts, or Varsity Captaincy'
+          scholarshipLabel="Apply for Full Scholarship (100%)"
+          fullScholarshipOdds={
+            selectedEligibility.qualifiesAthleticScholarship
+              ? 1
+              : selectedEligibility.meritScholarshipApprovalChance
           }
-          onSelectFunding={(method) => handleConfirmFunding(method as 'scholarship' | 'parents' | 'student_loan')}
+          scholarshipNote={
+            selectedEligibility.qualifiesAthleticScholarship
+              ? 'Qualified for 100% Athletic Division Scholarship (maintain 68%+ GPA)!'
+              : selectedEligibility.qualifiesMeritScholarship
+                ? `Competitive full ride (${Math.round(selectedEligibility.meritScholarshipApprovalChance * 100)}% committee odds) — maintain 85%+ GPA!`
+                : 'Requires 93%+ Grades, 85+ Smarts & honors (or Varsity Captaincy)'
+          }
+          partialScholarshipQualified={selectedEligibility.qualifiesPartialScholarship}
+          partialScholarshipLabel="50% Partial Merit Scholarship"
+          partialScholarshipNote={
+            selectedEligibility.qualifiesPartialScholarship
+              ? `50% tuition grant ($${Math.round(selectedMajor.tuitionPerYear * 0.5).toLocaleString()}/yr via loan) — maintain 78%+ GPA!`
+              : 'Requires 86%+ Grades & 75+ Smarts'
+          }
+          onSelectFunding={(method) => handleConfirmFunding(method)}
           onBack={() => setSelectedMajorId(null)}
         />
       )}

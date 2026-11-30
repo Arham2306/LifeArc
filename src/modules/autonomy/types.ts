@@ -109,7 +109,13 @@ export interface NpcEducationState {
   stageYearsCompleted?: number;
   stageTotalYears?: number;
   tuitionPerYear?: number;
-  fundingType?: 'scholarship_merit' | 'scholarship_athletic' | 'parents' | 'student_loan' | 'self_paid';
+  fundingType?:
+    | 'scholarship_merit'
+    | 'scholarship_partial'
+    | 'scholarship_athletic'
+    | 'parents'
+    | 'student_loan'
+    | 'self_paid';
   diplomas?: string[];
   // NOTE: studentDebt is stored solely in NpcFinanceState to maintain a single financial source of truth.
   history: NpcEducationHistoryEntry[];
