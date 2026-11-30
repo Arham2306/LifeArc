@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-label="Cast-Iron Skillet Set">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7ebd2" />
+      <stop offset="55%" stop-color="#ebd6b0" />
+      <stop offset="100%" stop-color="#dcc195" />
+    </linearGradient>
+    <linearGradient id="counter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d49e63" />
+      <stop offset="100%" stop-color="#a8703b" />
+    </linearGradient>
+    <linearGradient id="counterFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#966031" />
+      <stop offset="100%" stop-color="#6e4320" />
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#cde8f5" />
+      <stop offset="100%" stop-color="#f3f8e8" />
+    </linearGradient>
+    <linearGradient id="sunBeam" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#fff8d6" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="oilGlass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9cf6b" />
+      <stop offset="100%" stop-color="#7c8731" />
+    </linearGradient>
+  </defs>
+
+  <!-- Warm wall -->
+  <rect width="1280" height="720" fill="url(#wall)" />
+
+  <!-- Subtle sage tile backsplash -->
+  <g fill="#d5dec8" stroke="#aeb99f" stroke-width="2" opacity="0.75">
+    <rect x="330" y="290" width="950" height="190" />
+    <line x1="330" y1="353" x2="1280" y2="353" />
+    <line x1="330" y1="416" x2="1280" y2="416" />
+    <line x1="450" y1="290" x2="450" y2="480" />
+    <line x1="570" y1="290" x2="570" y2="480" />
+    <line x1="690" y1="290" x2="690" y2="480" />
+    <line x1="810" y1="290" x2="810" y2="480" />
+    <line x1="930" y1="290" x2="930" y2="480" />
+    <line x1="1050" y1="290" x2="1050" y2="480" />
+    <line x1="1170" y1="290" x2="1170" y2="480" />
+  </g>
+
+  <!-- Sunlit left window -->
+  <rect x="0" y="0" width="285" height="410" fill="#8b6239" />
+  <rect x="0" y="20" width="265" height="370" fill="url(#sky)" />
+  <circle cx="90" cy="300" r="95" fill="#9fc47e" />
+  <circle cx="195" cy="325" r="80" fill="#8ab56a" />
+  <rect x="112" y="0" width="18" height="410" fill="#a17449" />
+  <rect x="0" y="192" width="285" height="18" fill="#a17449" />
+  <rect x="0" y="405" width="308" height="22" rx="4" fill="#c7955d" stroke="#754c29" stroke-width="3" />
+
+  <!-- Sunbeams -->
+  <polygon points="265,20 820,480 420,480 265,280" fill="url(#sunBeam)" />
+  <polygon points="265,210 920,560 540,560 265,390" fill="url(#sunBeam)" />
+
+  <!-- Butcher-block counter -->
+  <polygon points="0,480 1280,480 1280,625 0,625" fill="url(#counter)" stroke="#6e4523" stroke-width="3" />
+  <rect x="0" y="625" width="1280" height="95" fill="url(#counterFront)" />
+  <line x1="0" y1="535" x2="1280" y2="535" stroke="#b9834c" stroke-width="2" opacity="0.45" />
+  <line x1="0" y1="580" x2="1280" y2="580" stroke="#9e6b3a" stroke-width="2" opacity="0.4" />
+
+  <!-- Potted herb on windowsill/left -->
+  <g transform="translate(88, 325)">
+    <path d="M18,45 L62,45 L55,82 L25,82 Z" fill="#c9744d" stroke="#6d3a22" stroke-width="3" />
+    <ellipse cx="40" cy="45" rx="23" ry="6" fill="#d98761" stroke="#6d3a22" stroke-width="3" />
+    <path d="M40,42 C36,20 20,12 18,4 C30,10 38,22 40,42 Z" fill="#5b9149" stroke="#365c29" stroke-width="2" />
+    <path d="M40,42 C42,16 54,4 64,2 C58,16 48,26 40,42 Z" fill="#6ca856" stroke="#365c29" stroke-width="2" />
+    <path d="M40,42 C32,26 12,26 6,20 C18,28 28,34 40,42 Z" fill="#77b560" stroke="#365c29" stroke-width="2" />
+  </g>
+
+  <!-- Olive oil bottle & ceramic salt crock (right back) -->
+  <g transform="translate(970, 328)">
+    <rect x="26" y="0" width="18" height="22" rx="3" fill="#b4834b" stroke="#5e3e1c" stroke-width="3" />
+    <path d="M22,22 L48,22 L54,68 L62,165 C62,178 52,186 35,186 C18,186 8,178 8,165 L16,68 Z" fill="url(#oilGlass)" stroke="#4f5621" stroke-width="3.5" />
+    <rect x="18" y="96" width="34" height="44" rx="4" fill="#f7eed9" stroke="#7d6c4d" stroke-width="2" />
+    <ellipse cx="35" cy="186" rx="34" ry="8" fill="#5e3d20" opacity="0.25" />
+  </g>
+  <g transform="translate(860, 422)">
+    <ellipse cx="48" cy="88" rx="44" ry="11" fill="#5e3d20" opacity="0.28" />
+    <path d="M12,24 L84,24 L78,86 C78,94 64,98 48,98 C32,98 18,94 16,86 Z" fill="#f2ead7" stroke="#6f6350" stroke-width="3.5" />
+    <ellipse cx="48" cy="24" rx="36" ry="9" fill="#d9a86c" stroke="#6f6350" stroke-width="3" />
+    <circle cx="48" cy="16" r="7" fill="#c38b4e" stroke="#6f6350" stroke-width="2.5" />
+  </g>
+
+  <!-- Cast-Iron Skillet hero centerpiece -->
+  <g transform="translate(230, 395)">
+    <!-- Shadow -->
+    <ellipse cx="370" cy="164" rx="225" ry="26" fill="#4f2f16" opacity="0.32" />
+    <!-- Long cast iron handle -->
+    <path d="M200,98 L25,74 C8,71 2,86 15,96 L195,126 Z" fill="#2d3138" stroke="#14161a" stroke-width="4" />
+    <circle cx="28" cy="85" r="7" fill="#ebd6b0" stroke="#14161a" stroke-width="3" />
+    <!-- Helper ear -->
+    <path d="M565,98 C595,94 606,118 575,126 Z" fill="#2d3138" stroke="#14161a" stroke-width="4" />
+    <!-- Outer skillet body -->
+    <path d="M168,108 L182,148 C196,174 275,184 374,184 C473,184 552,174 566,148 L580,108 Z" fill="#23262c" stroke="#14161a" stroke-width="4" />
+    <!-- Rim & inside -->
+    <ellipse cx="374" cy="106" rx="206" ry="44" fill="#3b4048" stroke="#14161a" stroke-width="4" />
+    <ellipse cx="374" cy="110" rx="188" ry="34" fill="#1e2025" stroke="#14161a" stroke-width="3" />
+    <!-- Subtle warm highlight on rim -->
+    <path d="M225,84 C290,67 455,67 525,86" fill="none" stroke="#6a727f" stroke-width="4" stroke-linecap="round" opacity="0.7" />
+    <!-- Garlic & rosemary sprig resting in pan -->
+    <ellipse cx="348" cy="115" rx="26" ry="12" fill="#e8ddc2" stroke="#7c6c4d" stroke-width="2.5" />
+    <path d="M395,112 C425,104 452,102 478,108" stroke="#4f8341" stroke-width="4" stroke-linecap="round" />
+    <path d="M412,108 L422,96 M432,105 L444,94 M452,105 L466,97" stroke="#6aa457" stroke-width="3" stroke-linecap="round" />
+  </g>
+
+  <!-- Wooden spatula beside skillet -->
+  <g transform="translate(650, 520) rotate(-14)">
+    <ellipse cx="80" cy="22" rx="95" ry="10" fill="#4f2f16" opacity="0.22" />
+    <rect x="-15" y="10" width="140" height="14" rx="7" fill="#cfa066" stroke="#6e4722" stroke-width="3" />
+    <path d="M122,4 L182,0 C192,0 194,32 182,32 L122,28 Z" fill="#deb379" stroke="#6e4722" stroke-width="3" />
+    <line x1="138" y1="11" x2="176" y2="11" stroke="#8b5a2b" stroke-width="3" stroke-linecap="round" />
+    <line x1="138" y1="21" x2="176" y2="21" stroke="#8b5a2b" stroke-width="3" stroke-linecap="round" />
+  </g>
+</svg>

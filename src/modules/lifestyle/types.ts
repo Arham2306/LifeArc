@@ -1,12 +1,27 @@
-export type HobbyId = 'gaming' | 'music';
+export type HobbyId = 'gaming' | 'music' | 'cooking' | 'art' | 'writing';
 
 export type PossessionKind = 'durable' | 'consumable';
 
 export type PossessionStatus = 'owned' | 'read';
 
-export type CatalogGroup = 'reading' | 'electronics' | 'music';
+export type CatalogGroup =
+  | 'reading'
+  | 'electronics'
+  | 'music'
+  | 'kitchen'
+  | 'creative'
+  | 'writing';
 
 export type EquipmentTier = 'starter' | 'upgrade';
+
+export type ShowcaseReputationTier = 'newcomer' | 'rising' | 'regular' | 'sought_after';
+
+export interface BookBonus {
+  happiness?: number;
+  health?: number;
+  karma?: number;
+  pairsWithHobby?: HobbyId;
+}
 
 export interface PossessionListing {
   id: string;
@@ -19,6 +34,7 @@ export interface PossessionListing {
   replaces: string | null;
   purpose: string;
   description: string;
+  bookBonus?: BookBonus;
 }
 
 export interface OwnedPossession {
@@ -34,6 +50,8 @@ export interface HobbyRecord {
   id: HobbyId;
   level: number;
   lastActionAge: number | null;
+  lastShowcaseAge?: number | null;
+  showcaseCount?: number;
 }
 
 /** Possessions and hobbies stay off the property portfolio and out of net worth. */

@@ -2,8 +2,15 @@ import React from 'react';
 import { Badge } from '../../../components/ui/Badge';
 import { CartoonButton } from '../../../components/ui/CartoonButton';
 import { Modal } from '../../../components/ui/Modal';
+import type { StatEffects } from '../../../types/game';
+import { HOBBY_SHOWCASE_META } from '../data/activityOutcomes';
+import {
+  HOBBY_LABELS,
+  formatStatEffectBadges,
+  resaleValue,
+  type ShowcaseEligibility,
+} from '../services/lifestyleService';
 import type { HobbyRecord, OwnedPossession, PossessionListing } from '../types';
-import { resaleValue } from '../services/lifestyleService';
 import { LifestyleArtwork } from './LifestyleArtwork';
 
 function money(amount: number): string {
@@ -17,6 +24,10 @@ interface LifestyleDetailModalProps {
   cash: number;
   starter: OwnedPossession | null;
   hobby: HobbyRecord | null;
+  practiceEffects: StatEffects | null;
+  showcaseInfo: ShowcaseEligibility | null;
+  studiedCraft: boolean;
+  canBreakthrough: boolean;
   error: string | null;
   scene: string | null;
   actionsDisabled: boolean;
@@ -31,8 +42,8 @@ interface LifestyleDetailModalProps {
   onCancelSale: () => void;
   onConfirmSale: () => void;
   onRead: () => void;
-  onPlay: () => void;
-  onPractice: () => void;
+  onPracticeHobby: () => void;
+  onShowcase: () => void;
 }
 
 export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
@@ -42,6 +53,10 @@ export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
   cash,
   starter,
   hobby,
+  practiceEffects,
+  showcaseInfo,
+  studiedCraft,
+  canBreakthrough,
   error,
   scene,
   actionsDisabled,
@@ -56,8 +71,8 @@ export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
   onCancelSale,
   onConfirmSale,
   onRead,
-  onPlay,
-  onPractice,
+  onPracticeHobby,
+  onShowcase,
 }) => {
   if (!listing) return null;
   const credit = starter ? resaleValue(starter.purchasePrice) : 0;
@@ -68,14 +83,46 @@ export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
   const unaffordable = cashOnHand < due;
   const purchaseDisabled = actionsDisabled || unaffordable;
 
-  const activityLabel = listing.hobby === 'gaming'
-    ? 'Play'
-    : listing.hobby === 'music'
-      ? 'Practice'
-      : 'Read';
+  const hobbyMeta = listing.hobby ? HOBBY_LABELS[listing.hobby] : null;
+  const showcaseMeta = listing.hobby ? HOBBY_SHOWCASE_META[listing.hobby] : null;
+  const activityLabel = hobbyMeta ? hobbyMeta.shortVerb : 'Read';
+  const statBadges = formatStatEffectBadges(practiceEffects);
+  const bookStatBadges = formatStatEffectBadges(
+    listing.kind === 'consumable' ? listing.bookBonus : null,
+  );
+  const pairedHobby = listing.bookBonus?.pairsWithHobby ?? null;
+  const showcaseReady = Boolean(
+    listing.kind === 'durable' && showcaseInfo && showcaseInfo.eligible && mode !== 'listing',
+  );
+  const showcaseLockedNote =
+    listing.kind === 'durable' &&
+    mode !== 'listing' &&
+    showcaseInfo &&
+    !showcaseInfo.eligible &&
+    showcaseMeta
+      ? showcaseInfo.usedThisYear
+        ? `${showcaseMeta.actionLabel}: already done this year.`
+        : showcaseInfo.reason ?? null
+      : null;
 
   const actions = scene ? (
-    <CartoonButton variant="slate" fullWidth onClick={onClose}>Close</CartoonButton>
+    <>
+      {listing.kind === 'durable' && (!usedThisYear || showcaseReady) ? (
+        <>
+          {!usedThisYear ? (
+            <CartoonButton variant="emerald" fullWidth disabled={actionsDisabled} onClick={onPracticeHobby}>
+              {activityLabel}
+            </CartoonButton>
+          ) : null}
+          {showcaseReady && showcaseMeta && showcaseInfo ? (
+            <CartoonButton variant="amber" fullWidth disabled={actionsDisabled} onClick={onShowcase}>
+              {showcaseMeta.actionLabel} (+{money(showcaseInfo.payout)})
+            </CartoonButton>
+          ) : null}
+        </>
+      ) : null}
+      <CartoonButton variant="slate" fullWidth onClick={onClose}>Close</CartoonButton>
+    </>
   ) : confirmingSale ? (
     <>
       <CartoonButton variant="rose" fullWidth disabled={actionsDisabled} onClick={onConfirmSale}>
@@ -85,35 +132,40 @@ export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
         Cancel
       </CartoonButton>
     </>
-  ) : usedThisYear && listing.kind === 'durable' && mode !== 'listing' ? (
-    <>
-      <CartoonButton variant="white" fullWidth disabled={actionsDisabled} onClick={onStartSale}>
-        Sell
-      </CartoonButton>
-      <CartoonButton variant="slate" fullWidth onClick={onClose}>Close</CartoonButton>
-    </>
   ) : mode === 'activity' || (mode === 'owned' && listing.kind === 'consumable' && owned?.status === 'owned') ? (
     <>
-      <CartoonButton
-        variant="emerald"
-        fullWidth
-        disabled={actionsDisabled}
-        onClick={listing.kind === 'consumable' ? onRead : listing.hobby === 'music' ? onPractice : onPlay}
-      >
-        {activityLabel}
-      </CartoonButton>
+      {listing.kind === 'consumable' ? (
+        <CartoonButton variant="emerald" fullWidth disabled={actionsDisabled} onClick={onRead}>
+          Read
+        </CartoonButton>
+      ) : (
+        <>
+          {!usedThisYear ? (
+            <CartoonButton variant="emerald" fullWidth disabled={actionsDisabled} onClick={onPracticeHobby}>
+              {activityLabel}
+            </CartoonButton>
+          ) : null}
+          {showcaseReady && showcaseMeta && showcaseInfo ? (
+            <CartoonButton variant="amber" fullWidth disabled={actionsDisabled} onClick={onShowcase}>
+              {showcaseMeta.actionLabel} (+{money(showcaseInfo.payout)})
+            </CartoonButton>
+          ) : null}
+        </>
+      )}
       <CartoonButton variant="slate" fullWidth onClick={onClose}>Close</CartoonButton>
     </>
   ) : mode === 'owned' && listing.kind === 'durable' ? (
     <>
-      <CartoonButton
-        variant="emerald"
-        fullWidth
-        disabled={actionsDisabled}
-        onClick={listing.hobby === 'music' ? onPractice : onPlay}
-      >
-        {activityLabel}
-      </CartoonButton>
+      {!usedThisYear ? (
+        <CartoonButton variant="emerald" fullWidth disabled={actionsDisabled} onClick={onPracticeHobby}>
+          {activityLabel}
+        </CartoonButton>
+      ) : null}
+      {showcaseReady && showcaseMeta && showcaseInfo ? (
+        <CartoonButton variant="amber" fullWidth disabled={actionsDisabled} onClick={onShowcase}>
+          {showcaseMeta.actionLabel} (+{money(showcaseInfo.payout)})
+        </CartoonButton>
+      ) : null}
       <CartoonButton variant="white" fullWidth disabled={actionsDisabled} onClick={onStartSale}>
         Sell
       </CartoonButton>
@@ -156,9 +208,56 @@ export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
         )}
         {owned?.status === 'read' ? <Badge variant="slate" size="xs">Finished</Badge> : null}
         {hobby ? <Badge variant="sky" size="xs">Level {hobby.level}</Badge> : null}
+        {studiedCraft ? <Badge variant="emerald" size="xs">Studied Craft (+20%)</Badge> : null}
+        {showcaseInfo && (hobby?.level ?? 0) >= 3 ? (
+          <Badge variant="amber" size="xs">{showcaseInfo.reputation.label}</Badge>
+        ) : null}
       </div>
       <p className="text-[13px] font-bold leading-relaxed text-slate-700">{listing.description}</p>
       <p className="text-[12px] font-bold leading-relaxed text-slate-500">{listing.purpose}</p>
+
+      {statBadges.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {statBadges.map((label) => (
+            <Badge key={label} variant="sky" size="xs">{label} / session</Badge>
+          ))}
+        </div>
+      ) : null}
+
+      {listing.kind === 'consumable' && (bookStatBadges.length > 0 || pairedHobby) ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {bookStatBadges.map((label) => (
+            <Badge key={label} variant="emerald" size="xs">{label}</Badge>
+          ))}
+          {pairedHobby ? (
+            <Badge variant="amber" size="xs">
+              Studied Craft: {HOBBY_LABELS[pairedHobby].name} (+1 Lv, +20% Showcase)
+            </Badge>
+          ) : null}
+        </div>
+      ) : null}
+
+      {canBreakthrough && !usedThisYear && !scene && mode !== 'listing' ? (
+        <p className="rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-900">
+          Sharp Mind Bonus: High Smarts gives a chance for a +2 level Breakthrough session.
+        </p>
+      ) : null}
+
+      {showcaseReady && showcaseMeta && showcaseInfo && !scene ? (
+        <div className="rounded-2xl border-2 border-amber-700 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-950 flex flex-col gap-0.5">
+          <div className="flex items-center justify-between gap-2 font-black">
+            <span>{showcaseMeta.actionLabel}</span>
+            <span className="font-mono text-emerald-800">+{money(showcaseInfo.payout)}</span>
+          </div>
+          <span>{showcaseMeta.description}</span>
+          <span className="text-[10px] text-amber-900/80">
+            Base {money(showcaseInfo.basePayout)} · {showcaseInfo.reputation.label} ({showcaseInfo.reputation.multiplier}x)
+            {showcaseInfo.studiedCraft ? ' · Studied Craft (1.2x)' : ''}
+          </span>
+        </div>
+      ) : showcaseLockedNote && !scene ? (
+        <p className="text-[11px] font-bold text-slate-500">{showcaseLockedNote}</p>
+      ) : null}
 
       {alreadyOwned && mode === 'listing' ? (
         <p className="text-[12px] font-black text-slate-600">This is already on your shelf.</p>

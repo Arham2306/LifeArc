@@ -28,6 +28,7 @@ import {
   isCurrentlyIncarcerated,
   SENSITIVE_CAREER_FIELDS,
 } from '../../crime/services/crimeSelectors';
+import { getLifestyleCareerPerformanceBonus } from '../../lifestyle/services/lifestyleService';
 import type {
   CrimeExposureLevel,
   CrimeOutcomeStatus,
@@ -350,8 +351,9 @@ export function applyForJob(
     });
   }
 
+  const hobbyBonus = getLifestyleCareerPerformanceBonus(character, job.field);
   const initialPerformance = clamp(
-    Math.round(character.stats.smarts * 0.45 + 40 + randomInt(-5, 8))
+    Math.round(character.stats.smarts * 0.45 + 40 + randomInt(-5, 8) + hobbyBonus)
   );
 
   const newJobProfile: ActiveCareerProfile = {

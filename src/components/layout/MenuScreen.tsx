@@ -178,7 +178,7 @@ export const MenuScreen: React.FC<MenuScreenProps> = ({
       subtitle:
         isLifestyleUnlocked && isCrimeIncarcerated
           ? 'Unavailable while serving a prison sentence'
-          : 'Books, games, and music',
+          : 'Books, hobbies, creative gear & side gigs',
       icon: <ShoppingBag className="w-5 h-5 stroke-[2.5] text-amber-950" />,
       iconBg: isLifestyleAccessible ? 'bg-amber-400' : 'bg-amber-300',
       badgeLabel: !isLifestyleUnlocked

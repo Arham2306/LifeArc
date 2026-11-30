@@ -1,15 +1,33 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, ChevronRight, Gamepad2, Music2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  ChefHat,
+  ChevronDown,
+  ChevronRight,
+  Gamepad2,
+  Music2,
+  Palette,
+  PenTool,
+} from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import type { CharacterProfile } from '../../../types/game';
 import { POSSESSION_CATALOG, getPossessionListing } from '../data/possessionCatalog';
 import { lifestyleIllustration } from '../data/lifestyleIllustrations';
 import {
+  BREAKTHROUGH_MIN_SMARTS,
+  HOBBY_LABELS,
   HOBBY_LEVEL_CAP,
+  POSSESSION_CAP,
+  SHOWCASE_MIN_LEVEL,
   buyPossession,
+  formatStatEffectBadges,
+  getHobbyPracticeEffects,
+  getShowcaseEligibility,
+  hasStudiedCraft,
   isValidPossession,
-  playGame,
-  practiceMusic,
+  performHobbyShowcase,
+  practiceHobby,
   readBook,
   replaceEquipment,
   resaleValue,
@@ -17,7 +35,13 @@ import {
   validHobbies,
   validPossessions,
 } from '../services/lifestyleService';
-import type { CatalogGroup, HobbyId, OwnedPossession, PossessionListing } from '../types';
+import type {
+  CatalogGroup,
+  EquipmentTier,
+  HobbyId,
+  OwnedPossession,
+  PossessionListing,
+} from '../types';
 import { LifestyleArtwork } from './LifestyleArtwork';
 import { LifestyleDetailModal } from './LifestyleDetailModal';
 import { createTransactionGuard } from './transactionGuard';
@@ -45,7 +69,7 @@ const MARKET_CATEGORIES: {
   {
     id: 'reading',
     label: 'Books',
-    blurb: 'Stories and guides you can finish',
+    blurb: 'Stories, craft guides, and wellness reading',
     previewId: 'book_short_stories',
     iconBg: 'bg-emerald-300',
     icon: <BookOpen className="w-4 h-4 stroke-[2.5]" />,
@@ -53,7 +77,7 @@ const MARKET_CATEGORIES: {
   {
     id: 'electronics',
     label: 'Electronics',
-    blurb: 'Computers for play',
+    blurb: 'Computers & gaming rigs for play & tournaments',
     previewId: 'computer_home',
     iconBg: 'bg-sky-300',
     icon: <Gamepad2 className="w-4 h-4 stroke-[2.5]" />,
@@ -61,12 +85,53 @@ const MARKET_CATEGORIES: {
   {
     id: 'music',
     label: 'Music',
-    blurb: 'Keyboards and pianos',
+    blurb: 'Keyboards & pianos for practice and café gigs',
     previewId: 'instrument_piano',
     iconBg: 'bg-amber-300',
     icon: <Music2 className="w-4 h-4 stroke-[2.5]" />,
   },
+  {
+    id: 'kitchen',
+    label: 'Kitchen',
+    blurb: 'Cookware for health-boosting meals & supper clubs',
+    previewId: 'kitchen_chef_kit',
+    iconBg: 'bg-orange-300',
+    icon: <ChefHat className="w-4 h-4 stroke-[2.5]" />,
+  },
+  {
+    id: 'creative',
+    label: 'Creative Studio',
+    blurb: 'Sketchpads & easels for art studies and print sales',
+    previewId: 'art_studio_easel',
+    iconBg: 'bg-rose-300',
+    icon: <Palette className="w-4 h-4 stroke-[2.5]" />,
+  },
+  {
+    id: 'writing',
+    label: 'Writing Desk',
+    blurb: 'Notebooks & typewriters for essays & freelance pay',
+    previewId: 'writing_typewriter',
+    iconBg: 'bg-indigo-300',
+    icon: <PenTool className="w-4 h-4 stroke-[2.5]" />,
+  },
 ];
+
+function hobbyIcon(hobby: HobbyId | null): React.ReactNode {
+  switch (hobby) {
+    case 'gaming':
+      return <Gamepad2 className="h-3.5 w-3.5" />;
+    case 'music':
+      return <Music2 className="h-3.5 w-3.5" />;
+    case 'cooking':
+      return <ChefHat className="h-3.5 w-3.5" />;
+    case 'art':
+      return <Palette className="h-3.5 w-3.5" />;
+    case 'writing':
+      return <PenTool className="h-3.5 w-3.5" />;
+    default:
+      return <BookOpen className="h-3.5 w-3.5" />;
+  }
+}
 
 function money(amount: number): string {
   return `$${Math.round(amount).toLocaleString()}`;
@@ -80,7 +145,11 @@ export const LifestyleScreen: React.FC<LifestyleScreenProps> = ({
   const guardRef = useRef(createTransactionGuard());
   const [selection, setSelection] = useState<LifestyleSelection>(null);
   const [marketGroup, setMarketGroup] = useState<CatalogGroup | null>(null);
+  const [showReadingLog, setShowReadingLog] = useState(false);
+
   const owned = validPossessions(character);
+  const activeOwned = owned.filter((item) => item.status === 'owned');
+  const finishedBooks = owned.filter((item) => item.kind === 'consumable' && item.status === 'read');
   const hobbies = validHobbies(character);
   const stored = character.lifestyle?.possessions;
   const malformedCount = Array.isArray(stored)
@@ -117,17 +186,22 @@ export const LifestyleScreen: React.FC<LifestyleScreenProps> = ({
           <ArrowLeft className="w-3.5 h-3.5 stroke-[3]" />
           <span>Menu</span>
         </button>
-        <span className="text-xs font-black text-slate-800">Lifestyle</span>
+        <span className="text-xs font-black text-slate-800">Shopping &amp; Lifestyle</span>
       </div>
 
-      <div className="rounded-2xl border-2 border-slate-900 bg-amber-50 p-3.5 shadow-[2px_3px_0_#0f172a] flex items-center justify-between">
+      <div className="rounded-2xl border-2 border-slate-900 bg-amber-50 p-3.5 shadow-[2px_3px_0_#0f172a] flex items-center justify-between gap-2">
         <div>
           <div className="text-[10px] font-black uppercase tracking-wide text-amber-900">Cash to spend</div>
           <div className="text-lg font-black font-mono text-slate-950">{money(character.cash)}</div>
         </div>
-        <p className="max-w-[11rem] text-right text-[10px] font-bold leading-snug text-amber-950/80">
-          Books, games, and music. These stay off your net worth.
-        </p>
+        <div className="text-right">
+          <Badge variant={activeOwned.length >= POSSESSION_CAP ? 'rose' : 'amber'} size="xs">
+            {activeOwned.length}/{POSSESSION_CAP} shelf slots
+          </Badge>
+          <p className="mt-1 max-w-[12.5rem] text-[10px] font-bold leading-snug text-amber-950/80">
+            Books, hobbies &amp; creative side gigs. Gear stays off net worth.
+          </p>
+        </div>
       </div>
 
       {malformedCount > 0 ? (
@@ -189,14 +263,19 @@ export const LifestyleScreen: React.FC<LifestyleScreenProps> = ({
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-xs font-black text-slate-950">My possessions</h2>
-        {owned.length === 0 ? (
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-black text-slate-950">My possessions</h2>
+          <span className="text-[10px] font-bold text-slate-400">
+            {activeOwned.length}/{POSSESSION_CAP} active
+          </span>
+        </div>
+        {activeOwned.length === 0 ? (
           <p className="rounded-2xl border-2 border-dashed border-slate-300 px-3 py-4 text-[11px] font-bold text-slate-500">
-            Your shelf is empty. A book, a computer, or an instrument will wait here.
+            Your active shelf is empty. Books you finish move cleanly into your Reading Log below.
           </p>
         ) : (
           <div className="flex flex-col gap-2">
-            {owned.map((item) => {
+            {activeOwned.map((item) => {
               const listing = getPossessionListing(item.catalogId);
               if (!listing) return null;
               return (
@@ -205,20 +284,68 @@ export const LifestyleScreen: React.FC<LifestyleScreenProps> = ({
                   listing={listing}
                   owned
                   affordable
-                  status={item.status === 'read' ? 'Finished' : item.kind === 'durable' ? `Resale ${money(resaleValue(item.purchasePrice))}` : 'Unread'}
+                  status={item.kind === 'durable' ? `Resale ${money(resaleValue(item.purchasePrice))}` : 'Unread'}
                   onOpen={() => setSelection({ kind: 'owned', possessionId: item.id })}
                 />
               );
             })}
           </div>
         )}
+
+        {finishedBooks.length > 0 ? (
+          <div className="rounded-2xl border-2 border-slate-200 bg-slate-50/80 p-2.5 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => setShowReadingLog((prev) => !prev)}
+              className="flex items-center justify-between text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-slate-800">
+                <BookOpen className="h-3.5 w-3.5 text-emerald-700" />
+                Reading Log ({finishedBooks.length} finished)
+              </span>
+              {showReadingLog ? (
+                <ChevronDown className="h-4 w-4 text-slate-500" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-slate-500" />
+              )}
+            </button>
+            {showReadingLog ? (
+              <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-200">
+                {finishedBooks.map((item) => {
+                  const listing = getPossessionListing(item.catalogId);
+                  if (!listing) return null;
+                  const paired = listing.bookBonus?.pairsWithHobby;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelection({ kind: 'owned', possessionId: item.id })}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-left hover:bg-emerald-50/50 cursor-pointer"
+                    >
+                      <span className="text-[11px] font-bold text-slate-900 truncate">{listing.name}</span>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        {paired ? (
+                          <Badge variant="amber" size="xs">
+                            {HOBBY_LABELS[paired].name} +20%
+                          </Badge>
+                        ) : null}
+                        <Badge variant="slate" size="xs">Age {item.purchaseAge}</Badge>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-black text-slate-950">Activities</h2>
         <ActivityList
           character={character}
-          owned={owned}
+          owned={activeOwned}
+          hobbies={hobbies}
           onOpen={(possessionId) => setSelection({ kind: 'activity', possessionId })}
         />
       </section>
@@ -308,7 +435,7 @@ const ShopCard: React.FC<{
           {status ?? money(listing.price)}
         </span>
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {listing.tier ? (
           <Badge variant={listing.tier === 'upgrade' ? 'amber' : 'sky'} size="xs">
             {listing.tier === 'upgrade' ? 'Upgrade' : 'Starter'}
@@ -316,6 +443,11 @@ const ShopCard: React.FC<{
         ) : (
           <Badge variant="emerald" size="xs">Book</Badge>
         )}
+        {listing.bookBonus?.pairsWithHobby ? (
+          <Badge variant="amber" size="xs">
+            {HOBBY_LABELS[listing.bookBonus.pairsWithHobby].name} +1 Lv
+          </Badge>
+        ) : null}
         {owned && !status ? <Badge variant="slate" size="xs">Owned</Badge> : null}
       </div>
       <span className="text-[10px] font-bold text-slate-500 line-clamp-2">{listing.purpose}</span>
@@ -326,18 +458,18 @@ const ShopCard: React.FC<{
 const ActivityList: React.FC<{
   character: CharacterProfile;
   owned: OwnedPossession[];
+  hobbies: ReturnType<typeof validHobbies>;
   onOpen: (possessionId: string) => void;
-}> = ({ character, owned, onOpen }) => {
+}> = ({ character, owned, hobbies, onOpen }) => {
   const rows = owned.filter((item) => {
     const listing = getPossessionListing(item.catalogId);
     if (!listing) return false;
-    if (listing.kind === 'consumable') return item.status === 'owned';
     return item.status === 'owned';
   });
   if (rows.length === 0) {
     return (
       <p className="rounded-2xl border-2 border-dashed border-slate-300 bg-sky-50/40 px-3 py-4 text-[11px] font-bold text-slate-500">
-        Activities appear when you own something you can use.
+        Activities appear when you own gear or an unread book.
       </p>
     );
   }
@@ -347,11 +479,18 @@ const ActivityList: React.FC<{
         const listing = getPossessionListing(item.catalogId);
         if (!listing) return null;
         const hobby = listing.hobby
-          ? validHobbies(character).find((entry) => entry.id === listing.hobby) ?? null
+          ? hobbies.find((entry) => entry.id === listing.hobby) ?? null
           : null;
+        const level = hobby?.level ?? 0;
         const used = hobby?.lastActionAge === character.age;
-        const Icon = listing.hobby === 'gaming' ? Gamepad2 : listing.hobby === 'music' ? Music2 : BookOpen;
-        const verb = listing.hobby === 'gaming' ? 'Play a game' : listing.hobby === 'music' ? 'Practice' : `Read ${listing.name}`;
+        const verb = listing.hobby ? HOBBY_LABELS[listing.hobby].verb : `Read ${listing.name}`;
+        const tier: EquipmentTier = listing.tier === 'upgrade' ? 'upgrade' : 'starter';
+        const statBadges = listing.hobby
+          ? formatStatEffectBadges(getHobbyPracticeEffects(listing.hobby, tier, level))
+          : formatStatEffectBadges(listing.bookBonus);
+        const studied = listing.hobby ? hasStudiedCraft(character, listing.hobby) : false;
+        const showcaseInfo = listing.hobby ? getShowcaseEligibility(character, listing.hobby) : null;
+
         return (
           <button
             key={item.id}
@@ -368,23 +507,55 @@ const ActivityList: React.FC<{
             <div className="p-3 flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-950">
-                  <Icon className="h-3.5 w-3.5" />
+                  {hobbyIcon(listing.hobby)}
                   {verb}
                 </span>
-                <Badge variant={used ? 'slate' : 'emerald'} size="xs">{used ? 'Used this year' : 'Ready'}</Badge>
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  {studied ? <Badge variant="emerald" size="xs">Studied Craft</Badge> : null}
+                  <Badge variant={used ? 'slate' : 'emerald'} size="xs">
+                    {used ? 'Used this year' : 'Ready'}
+                  </Badge>
+                </div>
               </div>
-              {hobby ? (
-                <div className="flex items-center gap-1" aria-label={`Level ${hobby.level} of ${HOBBY_LEVEL_CAP}`}>
-                  {Array.from({ length: HOBBY_LEVEL_CAP }, (_, index) => (
-                    <span
-                      key={index}
-                      className={`h-1.5 w-5 rounded-full border border-slate-900 ${index < hobby.level ? 'bg-sky-500' : 'bg-white'}`}
-                    />
-                  ))}
+              {listing.hobby ? (
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1" aria-label={`Level ${level} of ${HOBBY_LEVEL_CAP}`}>
+                    {Array.from({ length: HOBBY_LEVEL_CAP }, (_, index) => (
+                      <span
+                        key={index}
+                        className={`h-1.5 w-5 rounded-full border border-slate-900 ${index < level ? 'bg-sky-500' : 'bg-white'}`}
+                      />
+                    ))}
+                  </div>
+                  {showcaseInfo ? (
+                    level >= SHOWCASE_MIN_LEVEL ? (
+                      <Badge variant={showcaseInfo.usedThisYear ? 'slate' : 'amber'} size="xs">
+                        {showcaseInfo.usedThisYear
+                          ? `Showcase done · ${showcaseInfo.reputation.label}`
+                          : `Showcase ready · +${money(showcaseInfo.payout)}`}
+                      </Badge>
+                    ) : (
+                      <span className="text-[10px] font-bold text-slate-400">
+                        Showcase unlocks at Lv {SHOWCASE_MIN_LEVEL}
+                      </span>
+                    )
+                  ) : null}
                 </div>
               ) : (
-                <span className="text-[10px] font-bold text-slate-500">Not started</span>
+                <span className="text-[10px] font-bold text-slate-500">Unread book</span>
               )}
+              {statBadges.length > 0 ? (
+                <div className="flex flex-wrap gap-1">
+                  {statBadges.map((label) => (
+                    <span
+                      key={label}
+                      className="rounded-md bg-white border border-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </button>
         );
@@ -411,6 +582,7 @@ const LifestyleSession: React.FC<{
 
   const run = (action: () => ReturnType<typeof buyPossession>, keepOpen: boolean) => {
     if (!guardRef.current.begin()) return;
+    setDetailError(null);
     setActionsDisabled(true);
     const result = action();
     if (!result.ok) {
@@ -422,6 +594,7 @@ const LifestyleSession: React.FC<{
     guardRef.current.succeed();
     onUpdateCharacter(result.character);
     if (keepOpen) {
+      guardRef.current.reset();
       setScene(result.character.timeline.at(-1)?.message ?? null);
       setActionsDisabled(false);
       return;
@@ -435,6 +608,17 @@ const LifestyleSession: React.FC<{
   const hobbyId: HobbyId | null = listing?.hobby ?? null;
   const hobby = hobbyId ? hobbies.find((entry) => entry.id === hobbyId) ?? null : null;
   const usedThisYear = Boolean(hobby && hobby.lastActionAge === character.age && selection.kind !== 'listing');
+  const tier: EquipmentTier = listing?.tier === 'upgrade' ? 'upgrade' : 'starter';
+  const practiceEffects = hobbyId
+    ? getHobbyPracticeEffects(hobbyId, tier, hobby?.level ?? 0)
+    : null;
+  const showcaseInfo = hobbyId ? getShowcaseEligibility(character, hobbyId) : null;
+  const studiedCraft = hobbyId ? hasStudiedCraft(character, hobbyId) : false;
+  const canBreakthrough = Boolean(
+    hobbyId &&
+      character.stats.smarts >= BREAKTHROUGH_MIN_SMARTS &&
+      (hobby?.level ?? 0) <= HOBBY_LEVEL_CAP - 2,
+  );
 
   return (
     <LifestyleDetailModal
@@ -444,6 +628,10 @@ const LifestyleSession: React.FC<{
       cash={character.cash}
       starter={starter}
       hobby={hobby}
+      practiceEffects={practiceEffects}
+      showcaseInfo={showcaseInfo}
+      studiedCraft={studiedCraft}
+      canBreakthrough={canBreakthrough}
       error={detailError}
       scene={scene}
       actionsDisabled={actionsDisabled}
@@ -458,8 +646,8 @@ const LifestyleSession: React.FC<{
       onCancelSale={() => setConfirmingSale(false)}
       onConfirmSale={() => owned && run(() => sellDurable(character, owned.id), false)}
       onRead={() => owned && run(() => readBook(character, owned.id), true)}
-      onPlay={() => run(() => playGame(character), true)}
-      onPractice={() => run(() => practiceMusic(character), true)}
+      onPracticeHobby={() => hobbyId && run(() => practiceHobby(character, hobbyId), true)}
+      onShowcase={() => hobbyId && run(() => performHobbyShowcase(character, hobbyId), true)}
     />
   );
 };
