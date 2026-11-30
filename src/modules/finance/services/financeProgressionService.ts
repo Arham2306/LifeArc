@@ -2,7 +2,13 @@ import type { CharacterProfile, LifeEvent } from '../../../types/game';
 import { createId } from '../../../utils/id';
 import { SAVINGS_ANNUAL_APY } from '../data/bankingCatalog';
 import { getInvestmentAsset } from '../data/investmentCatalog';
-import type { CertificateOfDeposit, PersonalLoan, PlayerFinanceState } from '../types';
+import { getVehicleListing } from '../data/vehicleCatalog';
+import type {
+  CertificateOfDeposit,
+  OwnedVehicle,
+  PersonalLoan,
+  PlayerFinanceState,
+} from '../types';
 import { getSanitizedFinanceState } from './financeSelectors';
 import { advanceMarketForYear, getEffectiveMarketState } from './marketService';
 
@@ -275,12 +281,59 @@ export function settleFinanceOutflowsForYear(
     }
   }
 
+  let nextVehicles: OwnedVehicle[] | undefined = finance.vehicles;
+  if (Array.isArray(finance.vehicles) && finance.vehicles.length > 0) {
+    const updatedVehicles: OwnedVehicle[] = [];
+    for (const vehicle of finance.vehicles) {
+      const catalog = getVehicleListing(vehicle.catalogId);
+      const rate =
+        catalog?.annualValueRate ?? (vehicle.category === 'collectible' ? 0.04 : -0.1);
+      const rawValue = Math.round(vehicle.marketValue * (1 + rate));
+      const minFloor =
+        vehicle.category === 'collectible'
+          ? vehicle.purchasePrice
+          : Math.round(vehicle.purchasePrice * 0.15);
+      const nextValue = Math.max(minFloor, rawValue);
+
+      let nextCondition = vehicle.condition;
+      if (remainingSpendable >= vehicle.annualUpkeep) {
+        remainingSpendable -= vehicle.annualUpkeep;
+        cashSpent += vehicle.annualUpkeep;
+        if (vehicle.category !== 'collectible') {
+          nextCondition = Math.max(10, vehicle.condition - 4);
+        }
+      } else {
+        if (vehicle.category !== 'collectible') {
+          nextCondition = Math.max(10, vehicle.condition - 15);
+        }
+        events.push(
+          financeYearEvent(
+            character,
+            nextAge,
+            'Deferred Upkeep',
+            `Could not afford the $${vehicle.annualUpkeep.toLocaleString()} upkeep on ${vehicle.name}.`,
+            '🔧',
+            'misfortune',
+          ),
+        );
+      }
+
+      updatedVehicles.push({
+        ...vehicle,
+        marketValue: nextValue,
+        condition: nextCondition,
+      });
+    }
+    nextVehicles = updatedVehicles;
+  }
+
   return {
     finance: {
       ...finance,
       activeLease: nextLease,
       loans: nextLoans,
       creditMissedPayments,
+      ...(nextVehicles !== undefined ? { vehicles: nextVehicles } : {}),
     },
     cashSpent,
     happinessDelta,

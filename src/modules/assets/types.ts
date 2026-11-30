@@ -7,6 +7,16 @@ export interface PropertyMortgage {
   annualPrincipalPayment: number;
 }
 
+export type TenantRiskTier = 'reliable' | 'standard' | 'high_yield';
+
+export interface PropertyRentalState {
+  tenantName: string;
+  annualRent: number;
+  riskTier: TenantRiskTier;
+  leaseStartAge: number;
+  yearsOccupied: number;
+}
+
 export interface OwnedProperty {
   id: string;
   catalogId: string;
@@ -17,6 +27,9 @@ export interface OwnedProperty {
   purchaseAge: number;
   marketValue: number;
   mortgage: PropertyMortgage | null;
+  condition?: number;
+  renovationCount?: number;
+  rental?: PropertyRentalState | null;
 }
 
 /**

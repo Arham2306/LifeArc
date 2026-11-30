@@ -1097,13 +1097,32 @@ export function calculatePersonalLiabilitiesForUnderwriting(
   return Math.round(studentDebt + legalDebt + mortgageDebt + personalLoanDebt + guaranteedBusinessDebt);
 }
 
+function sumValidPropertyRentalIncome(
+  character: Pick<CharacterProfile, 'assets'>,
+): number {
+  const properties = character.assets?.properties;
+  if (!Array.isArray(properties)) return 0;
+
+  let total = 0;
+  for (const entry of properties) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const rental = (entry as { rental?: unknown }).rental;
+    if (!rental || typeof rental !== 'object' || Array.isArray(rental)) continue;
+    const annualRent = (rental as { annualRent?: unknown }).annualRent;
+    if (typeof annualRent === 'number' && Number.isFinite(annualRent) && annualRent > 0) {
+      total += annualRent;
+    }
+  }
+  return Math.round(total);
+}
+
 /**
  * Estimates annual personal income for credit underwriting from civilian employment
  * (respecting any pre-trial administrative leave multiplier), active business earnings,
- * and recurring finance passive income.
+ * recurring finance passive income, and property rental income.
  */
 export function estimateAnnualUnderwritingIncome(
-  character: Pick<CharacterProfile, 'career' | 'business' | 'bankBalance' | 'finance'>,
+  character: Pick<CharacterProfile, 'career' | 'business' | 'bankBalance' | 'finance' | 'assets'>,
 ): number {
   const job = character.career?.currentJob as
     | (NonNullable<CharacterProfile['career']['currentJob']> & {
@@ -1133,7 +1152,11 @@ export function estimateAnnualUnderwritingIncome(
     finance: character.finance,
   });
 
-  return jobIncome + bizIncome + passiveIncome;
+  const rentalIncome = sumValidPropertyRentalIncome({
+    assets: character.assets,
+  });
+
+  return jobIncome + bizIncome + passiveIncome + rentalIncome;
 }
 
 /**

@@ -148,6 +148,13 @@ export function getActiveHoldings(
   return getSanitizedFinanceState(character).holdings ?? [];
 }
 
+export function getOwnedVehicles(
+  character: Pick<CharacterProfile, 'finance'>,
+): OwnedVehicle[] {
+  if (!character.finance) return [];
+  return getSanitizedFinanceState(character).vehicles ?? [];
+}
+
 export function getTotalCdPrincipal(
   character: Pick<CharacterProfile, 'finance'>,
 ): number {

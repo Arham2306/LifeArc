@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Car,
   ChevronRight,
   Home,
   Landmark,
@@ -13,13 +14,16 @@ import type { CharacterProfile } from '../../../types/game';
 import { ApartmentLeasingSection } from '../../finance/components/ApartmentLeasingSection';
 import { BankingView } from '../../finance/components/BankingView';
 import { InvestmentsView } from '../../finance/components/InvestmentsView';
+import { VehiclesView } from '../../finance/components/VehiclesView';
 import {
   estimateAnnualPassiveIncome,
   getActiveApartmentLease,
+  getOwnedVehicles,
   getSanitizedFinanceState,
   getTotalCdPrincipal,
   getTotalInvestmentsMarketValue,
   getTotalPersonalLoanPrincipal,
+  getTotalVehiclesMarketValue,
 } from '../../finance/services/financeSelectors';
 import {
   getEffectiveMarketState,
@@ -36,14 +40,21 @@ import {
   validProperties,
 } from '../services/assetService';
 import { getHousingSummary } from '../services/housingService';
-import type { OwnedProperty, PropertyType } from '../types';
+import {
+  endTenantLease,
+  getPropertyCondition,
+  renovateProperty,
+  rentOutProperty,
+  repairProperty,
+} from '../services/landlordService';
+import type { OwnedProperty, PropertyType, TenantRiskTier } from '../types';
 import { HousingStatusBanner } from './HousingStatusBanner';
 import { PropertyArtwork } from './PropertyArtwork';
 import { PropertyDetailModal } from './PropertyDetailModal';
 import { PropertyListingCard } from './PropertyListingCard';
 import { createTransactionGuard } from './transactionGuard';
 
-export type AssetsHubSection = 'banking' | 'investments' | 'real_estate';
+export type AssetsHubSection = 'banking' | 'investments' | 'real_estate' | 'vehicles';
 export type RealEstateSubTab = 'homes' | 'rent';
 
 interface AssetsScreenProps {
@@ -107,10 +118,17 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
   const bankAndCds = Math.round((character.bankBalance || 0) + cdPrincipal);
   const investmentsValue = getTotalInvestmentsMarketValue(character);
   const marketRegimeMeta = getMarketRegimeMeta(getEffectiveMarketState(character).regime);
+  const ownedVehicles = getOwnedVehicles(character);
+  const vehiclesValue = getTotalVehiclesMarketValue(character);
   const personalLoansBalance = getTotalPersonalLoanPrincipal(character);
   const studentDebt = Math.max(0, character.education?.studentDebt ?? 0);
   const totalDebt = Math.round(mortgageBalance + personalLoansBalance + studentDebt);
-  const passiveIncomeEstimate = estimateAnnualPassiveIncome(character);
+  const rentalPassiveIncome = owned.reduce(
+    (sum, p) => sum + (p.rental?.annualRent ?? 0),
+    0,
+  );
+  const passiveIncomeEstimate =
+    estimateAnnualPassiveIncome(character) + Math.round(rentalPassiveIncome);
   const financeState = getSanitizedFinanceState(character);
   const activeLease = getActiveApartmentLease(character);
   const housingSummary = getHousingSummary(character);
@@ -167,7 +185,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
     {
       id: 'real_estate',
       title: 'Real Estate & Housing',
-      subtitle: 'Rent an apartment or buy, mortgage & sell residential homes',
+      subtitle: 'Rent an apartment, renovate & manage tenants or buy/sell homes',
       icon: <Home className="w-5 h-5 stroke-[2.5] text-sky-950" />,
       iconBg: 'bg-sky-400',
       badgeLabel:
@@ -185,6 +203,16 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
             ? 'rose'
             : 'sky',
     },
+    {
+      id: 'vehicles',
+      title: 'Vehicles & Luxury',
+      subtitle: 'License-gated cars, boats, aircraft & appreciating luxury collectibles',
+      icon: <Car className="w-5 h-5 stroke-[2.5] text-amber-950" />,
+      iconBg: 'bg-amber-400',
+      badgeLabel:
+        ownedVehicles.length > 0 ? `${ownedVehicles.length} Owned` : 'Showroom',
+      badgeVariant: ownedVehicles.length > 0 ? 'amber' : 'slate',
+    },
   ];
 
   const sectionHeaderTitle =
@@ -194,7 +222,9 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
         ? 'Investments & Crypto'
         : activeSection === 'real_estate'
           ? 'Real Estate & Housing'
-          : 'Assets & Finance';
+          : activeSection === 'vehicles'
+            ? 'Vehicles & Luxury'
+            : 'Assets & Finance';
 
   return (
     <div className="p-4 flex flex-col gap-3.5 bg-white min-h-[480px]">
@@ -258,6 +288,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
               <span>
                 {owned.length} of {PROPERTY_PORTFOLIO_CAP} homes
                 {activeLease ? ` • Renting ${activeLease.name}` : ''}
+                {vehiclesValue > 0 ? ` • Garage ${money(vehiclesValue)}` : ''}
                 {totalDebt > 0 ? ` • Debt ${money(totalDebt)}` : ''}
               </span>
               {passiveIncomeEstimate > 0 && (
@@ -326,6 +357,19 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
             </span>
           </div>
           <InvestmentsView character={character} onUpdateCharacter={onUpdateCharacter} />
+        </>
+      ) : activeSection === 'vehicles' ? (
+        <>
+          <div className="rounded-2xl border-2 border-slate-900 bg-white p-3 shadow-[2px_2px_0_#0f172a] flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Car className="w-4 h-4 text-amber-700 stroke-[2.5]" />
+              <span className="text-sm font-black text-slate-950">{sectionHeaderTitle}</span>
+            </div>
+            <span className="text-[11px] font-mono font-black text-amber-800">
+              {money(vehiclesValue)}
+            </span>
+          </div>
+          <VehiclesView character={character} onUpdateCharacter={onUpdateCharacter} />
         </>
       ) : (
         <>
@@ -493,6 +537,27 @@ const AssetDetailSession: React.FC<{
     onClose();
   };
 
+  const runOwnedAction = (
+    fn: () => ReturnType<typeof repairProperty>,
+  ) => {
+    if (selection.kind !== 'owned') return;
+    if (!guardRef.current.begin()) return;
+    setDetailError(null);
+    setActionsDisabled(true);
+    const result = fn();
+    if (!result.ok) {
+      guardRef.current.fail();
+      setActionsDisabled(false);
+      setDetailError(result.reason ?? 'Action could not be completed.');
+      return;
+    }
+    guardRef.current.succeed();
+    guardRef.current.reset();
+    setActionsDisabled(false);
+    setConfirmingSale(false);
+    onUpdateCharacter(result.character);
+  };
+
   const ownedCount = validProperties(character).length;
   const activeLease = getActiveApartmentLease(character);
   const housingSummary = getHousingSummary(character);
@@ -520,6 +585,27 @@ const AssetDetailSession: React.FC<{
       onStartSale={() => setConfirmingSale(true)}
       onCancelSale={() => setConfirmingSale(false)}
       onConfirmSale={confirmSale}
+      onRepair={
+        owned
+          ? () => runOwnedAction(() => repairProperty(character, owned.id))
+          : undefined
+      }
+      onRenovate={
+        owned
+          ? () => runOwnedAction(() => renovateProperty(character, owned.id))
+          : undefined
+      }
+      onRentOut={
+        owned
+          ? (tier: TenantRiskTier) =>
+              runOwnedAction(() => rentOutProperty(character, owned.id, tier))
+          : undefined
+      }
+      onEndTenantLease={
+        owned
+          ? () => runOwnedAction(() => endTenantLease(character, owned.id))
+          : undefined
+      }
     />
   );
 };
@@ -529,6 +615,7 @@ const OwnedHomeCard: React.FC<{ property: OwnedProperty; onOpen: () => void }> =
   onOpen,
 }) => {
   const mortgaged = property.mortgage !== null && property.mortgage.principal > 0;
+  const condition = getPropertyCondition(property);
   return (
     <button
       type="button"
@@ -547,11 +634,20 @@ const OwnedHomeCard: React.FC<{ property: OwnedProperty; onOpen: () => void }> =
             {money(property.marketValue)}
           </span>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold text-slate-500">{property.city}</span>
-          <Badge variant={mortgaged ? 'sky' : 'emerald'} size="xs">
-            {mortgaged ? 'Mortgage' : 'Owned outright'}
-          </Badge>
+        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+          <span className="text-[10px] font-bold text-slate-500">
+            {property.city} • {condition}%
+          </span>
+          <div className="flex items-center gap-1">
+            {property.rental && (
+              <Badge variant="emerald" size="xs">
+                Rented ({money(property.rental.annualRent)}/yr)
+              </Badge>
+            )}
+            <Badge variant={mortgaged ? 'sky' : 'emerald'} size="xs">
+              {mortgaged ? 'Mortgage' : 'Owned'}
+            </Badge>
+          </div>
         </div>
       </div>
     </button>

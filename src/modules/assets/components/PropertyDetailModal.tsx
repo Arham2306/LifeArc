@@ -6,7 +6,20 @@ import {
   PROPERTY_APPRECIATION_RATE,
   PROPERTY_SALE_FEE_RATE,
 } from '../services/assetService';
-import type { OwnedProperty, PropertyListing, PropertyType } from '../types';
+import {
+  MAX_PROPERTY_RENOVATIONS,
+  TENANT_TIERS,
+  calculateRenovationQuote,
+  calculateRepairCost,
+  estimateAnnualPropertyRent,
+  getPropertyCondition,
+} from '../services/landlordService';
+import type {
+  OwnedProperty,
+  PropertyListing,
+  PropertyType,
+  TenantRiskTier,
+} from '../types';
 import { PropertyArtwork } from './PropertyArtwork';
 import {
   ageUpMortgageObligations,
@@ -39,6 +52,10 @@ interface PropertyDetailModalProps {
   onStartSale: () => void;
   onCancelSale: () => void;
   onConfirmSale: () => void;
+  onRepair?: () => void;
+  onRenovate?: () => void;
+  onRentOut?: (tier: TenantRiskTier) => void;
+  onEndTenantLease?: () => void;
 }
 
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
@@ -55,6 +72,10 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   onStartSale,
   onCancelSale,
   onConfirmSale,
+  onRepair,
+  onRenovate,
+  onRentOut,
+  onEndTenantLease,
 }) => {
   if (!listing) return null;
   const name = owned?.name ?? listing.name;
@@ -65,6 +86,11 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   const downPayment = mortgageDownPayment(listing.purchasePrice);
   const appreciation = Math.round(PROPERTY_APPRECIATION_RATE * 100);
   const saleFee = Math.round(PROPERTY_SALE_FEE_RATE * 100);
+  const condition = owned ? getPropertyCondition(owned) : 100;
+  const repairCost = owned ? calculateRepairCost(owned) : 0;
+  const renoUsed = owned?.renovationCount ?? 0;
+  const renoQuote = owned ? calculateRenovationQuote(owned) : null;
+  const activeRental = owned?.rental ?? null;
 
   const actions = owned ? (
     confirmingSale ? (
@@ -77,8 +103,13 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
         </CartoonButton>
       </>
     ) : (
-      <CartoonButton variant="white" fullWidth disabled={actionsDisabled} onClick={onStartSale}>
-        Sell
+      <CartoonButton
+        variant="white"
+        fullWidth
+        disabled={actionsDisabled || Boolean(activeRental)}
+        onClick={onStartSale}
+      >
+        {activeRental ? 'End tenant lease to sell' : 'Sell'}
       </CartoonButton>
     )
   ) : (
@@ -193,6 +224,113 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
       <p className="text-[10px] font-bold text-slate-500">
         Market value rises about {appreciation}% each Age Up. Selling costs {saleFee}% of the current market value and pays off any remaining principal.
       </p>
+
+      {owned && (
+        <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-200">
+          {/* Condition & Renovations */}
+          <div className="rounded-xl border-2 border-slate-200 p-2.5 flex flex-col gap-2">
+            <div className="flex items-center justify-between text-[11px] font-black text-slate-900">
+              <span>Condition &amp; Remodeling</span>
+              <Badge
+                variant={condition >= 75 ? 'emerald' : condition >= 45 ? 'amber' : 'rose'}
+                size="xs"
+              >
+                {condition}% Condition
+              </Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {onRepair && (
+                <CartoonButton
+                  variant="white"
+                  size="sm"
+                  fullWidth
+                  disabled={actionsDisabled || condition >= 100 || cash < repairCost}
+                  onClick={onRepair}
+                >
+                  {condition >= 100 ? '100% Repaired' : `Repair (${money(repairCost)})`}
+                </CartoonButton>
+              )}
+              {onRenovate && renoQuote && (
+                <CartoonButton
+                  variant="sky"
+                  size="sm"
+                  fullWidth
+                  disabled={
+                    actionsDisabled ||
+                    Boolean(activeRental) ||
+                    renoUsed >= MAX_PROPERTY_RENOVATIONS ||
+                    cash < renoQuote.cost
+                  }
+                  onClick={onRenovate}
+                >
+                  {renoUsed >= MAX_PROPERTY_RENOVATIONS
+                    ? `Max ${MAX_PROPERTY_RENOVATIONS} Flips`
+                    : `Renovate (${money(renoQuote.cost)})`}
+                </CartoonButton>
+              )}
+            </div>
+            {renoQuote && renoUsed < MAX_PROPERTY_RENOVATIONS && (
+              <p className="text-[10px] font-bold text-slate-500">
+                Renovation boosts market value to {money(renoQuote.newValue)} (+{renoUsed}/{MAX_PROPERTY_RENOVATIONS} used).
+              </p>
+            )}
+          </div>
+
+          {/* Landlord Management */}
+          <div className="rounded-xl border-2 border-slate-200 p-2.5 flex flex-col gap-2">
+            <div className="flex items-center justify-between text-[11px] font-black text-slate-900">
+              <span>Landlord Mode</span>
+              <Badge variant={activeRental ? 'emerald' : 'slate'} size="xs">
+                {activeRental ? `Rented (${money(activeRental.annualRent)}/yr)` : 'Owner / Vacant'}
+              </Badge>
+            </div>
+
+            {activeRental ? (
+              <>
+                <div className="text-[11px] font-bold text-slate-600">
+                  Tenant: <span className="text-slate-950">{activeRental.tenantName}</span> •{' '}
+                  {activeRental.yearsOccupied}y occupied
+                </div>
+                {onEndTenantLease && (
+                  <CartoonButton
+                    variant="amber"
+                    size="sm"
+                    fullWidth
+                    disabled={actionsDisabled}
+                    onClick={onEndTenantLease}
+                  >
+                    End Tenant Lease
+                  </CartoonButton>
+                )}
+              </>
+            ) : (
+              onRentOut && (
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-[10px] font-bold text-slate-500">
+                    Place a tenant to earn annual passive rent (requires another home or active apartment lease).
+                  </p>
+                  {TENANT_TIERS.map((tier) => {
+                    const estRent = estimateAnnualPropertyRent(owned, tier.id);
+                    return (
+                      <CartoonButton
+                        key={tier.id}
+                        variant="emerald"
+                        size="sm"
+                        fullWidth
+                        disabled={actionsDisabled}
+                        onClick={() => onRentOut(tier.id)}
+                      >
+                        {tier.label} (+{money(estRent)}/yr)
+                      </CartoonButton>
+                    );
+                  })}
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      )}
+
       {confirmingSale && saleHousingWarning ? (
         <div className="rounded-xl border-2 border-amber-700 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-950">
           {saleHousingWarning}

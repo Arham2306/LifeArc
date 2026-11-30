@@ -49,6 +49,7 @@ export interface HousingSummary {
   isInGraceWindow: boolean;
   pendingNotice: HousingNoticeKind | null;
   ownedHomeCount: number;
+  rentedHomeCount?: number;
   activeLeaseName?: string | null;
   activeLeaseRent?: number | null;
 }
@@ -86,6 +87,10 @@ export function deriveHousingStatus(arrangement: HousingArrangement): HousingSta
   return 'housed';
 }
 
+function unrentedProperties(character: CharacterProfile) {
+  return validProperties(character).filter((property) => !property.rental);
+}
+
 /**
  * Resolves whether the character currently holds any recognized independent
  * housing arrangement. Enrolling in university or professional school alone
@@ -95,7 +100,7 @@ export function resolveActiveIndependentArrangement(
   character: CharacterProfile,
   existingHousing?: PlayerHousingState | null
 ): HousingArrangement | null {
-  if (validProperties(character).length > 0) {
+  if (unrentedProperties(character).length > 0) {
     return 'owned_property';
   }
 
@@ -291,6 +296,7 @@ export function getHousingSummary(character: CharacterProfile): HousingSummary {
   const yearsUntilDeadline = Math.max(0, housing.moveOutDeadlineAge - safeAge);
   const activeLease = getActiveApartmentLease(character);
 
+  const allOwned = validProperties(character);
   return {
     arrangement: housing.arrangement,
     status,
@@ -301,7 +307,8 @@ export function getHousingSummary(character: CharacterProfile): HousingSummary {
     isInGraceWindow:
       status === 'with_parents' && safeAge >= 18 && safeAge < housing.moveOutDeadlineAge,
     pendingNotice: housing.pendingNotice ?? null,
-    ownedHomeCount: validProperties(character).length,
+    ownedHomeCount: allOwned.length,
+    rentedHomeCount: allOwned.filter((p) => Boolean(p.rental)).length,
     activeLeaseName: activeLease?.name ?? null,
     activeLeaseRent: activeLease?.annualRent ?? null,
   };
@@ -442,7 +449,7 @@ export function applyHousingOnPropertySold(
  */
 export function applyHousingOnLeaseSigned(character: CharacterProfile): PlayerHousingState {
   const current = sanitizeOrInitializeHousingState(character);
-  if (validProperties(character).length > 0) {
+  if (unrentedProperties(character).length > 0) {
     return {
       ...current,
       arrangement: 'owned_property',
@@ -463,7 +470,7 @@ export function applyHousingOnLeaseSigned(character: CharacterProfile): PlayerHo
  */
 export function applyHousingOnLeaseEnded(character: CharacterProfile): PlayerHousingState {
   const current = sanitizeOrInitializeHousingState(character);
-  if (validProperties(character).length > 0) {
+  if (unrentedProperties(character).length > 0) {
     return {
       ...current,
       arrangement: 'owned_property',

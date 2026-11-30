@@ -500,8 +500,9 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     spouseCashContribution +
     financeInflows.passiveCashInflow;
   const propertyYear = progressPropertiesForYear(character, incomingCash);
+  const totalIncomingCash = incomingCash + (propertyYear.rentalIncomeEarned ?? 0);
   const cashOnHand = Number.isFinite(character.cash) ? Math.max(0, character.cash) : 0;
-  const incomingPool = Number.isFinite(incomingCash) ? Math.max(0, incomingCash) : 0;
+  const incomingPool = Number.isFinite(totalIncomingCash) ? Math.max(0, totalIncomingCash) : 0;
   const financeOutflowSpendable = Math.max(0, cashOnHand + incomingPool - propertyYear.cashSpent);
   const characterForFinanceOutflows =
     financeInflows.finance !== undefined
@@ -587,7 +588,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
       : {}),
     parents: eduEffects.parents,
     cash:
-      incomingCash -
+      totalIncomingCash -
       propertyYear.cashSpent -
       financeOutflows.cashSpent -
       petYear.cashSpent -
@@ -680,6 +681,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
         ...businessEvents,
         ...cohortEvents,
         ...petYear.events,
+        ...(propertyYear.events ?? []),
         ...financeInflows.events,
         ...financeOutflows.events,
         ...housingYear.events,

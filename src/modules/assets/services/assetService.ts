@@ -32,6 +32,8 @@ export interface AssetTransactionResult {
 export interface PropertyYearProgress {
   properties: unknown[];
   cashSpent: number;
+  rentalIncomeEarned?: number;
+  events?: LifeEvent[];
 }
 
 function finiteNumber(value: unknown): value is number {
@@ -215,6 +217,9 @@ export function sellProperty(character: CharacterProfile, propertyId: string): A
   if (index < 0) return fail(character, 'You do not own that property.');
 
   const property = properties[index] as OwnedProperty;
+  if (property.rental) {
+    return fail(character, 'End the tenant lease before selling this property.');
+  }
   const sellingFee = Math.round(property.marketValue * PROPERTY_SALE_FEE_RATE);
   const mortgagePrincipal = property.mortgage?.principal ?? 0;
   const cashProceeds = property.marketValue - sellingFee - mortgagePrincipal;
@@ -231,8 +236,10 @@ export function sellProperty(character: CharacterProfile, propertyId: string): A
       ? `a gain of $${realizedProfit.toLocaleString()}`
       : `a loss of $${Math.abs(realizedProfit).toLocaleString()}`;
 
-  const remainingOwnedCount = nextProperties.filter(isValidOwnedProperty).length;
-  const nextHousing = applyHousingOnPropertySold(character, remainingOwnedCount);
+  const remainingUnrentedCount = nextProperties.filter(
+    (entry) => isValidOwnedProperty(entry) && !entry.rental
+  ).length;
+  const nextHousing = applyHousingOnPropertySold(character, remainingUnrentedCount);
 
   return {
     ok: true,
@@ -260,31 +267,89 @@ function payFromPool(pool: number, due: number): { pool: number; paid: number } 
   return { pool: pool - paid, paid };
 }
 
+const TENANT_INCIDENT_RISK_BY_TIER: Record<'reliable' | 'standard' | 'high_yield', number> = {
+  reliable: 0.05,
+  standard: 0.12,
+  high_yield: 0.22,
+};
+
 /**
- * Appreciates valid homes and settles interest, maintenance, then principal.
- * Does not change `character.cash`. The caller applies `cashSpent` once.
+ * Appreciates valid homes, collects landlord rent (with incident rolls), decays tracked condition,
+ * and settles interest, maintenance, then principal.
+ * Does not change `character.cash`. The caller applies `rentalIncomeEarned` and `cashSpent` once.
  */
 export function progressPropertiesForYear(
   character: CharacterProfile,
-  incomingCash: number
+  incomingCash: number,
+  rng: () => number = Math.random
 ): PropertyYearProgress {
   const stored = character.assets?.properties;
   if (!Array.isArray(stored)) {
-    return { properties: [], cashSpent: 0 };
+    return { properties: [], cashSpent: 0, rentalIncomeEarned: 0, events: [] };
   }
 
   const cashOnHand = finiteNumber(character.cash) ? Math.max(0, character.cash) : 0;
   const incoming = finiteNumber(incomingCash) ? Math.max(0, incomingCash) : 0;
-  let pool = cashOnHand + incoming;
+  let totalRentalIncome = 0;
+  const events: LifeEvent[] = [];
 
   const next = stored.map((entry) => {
     if (!isValidOwnedProperty(entry)) return entry;
+    const appreciatedValue = Math.round(entry.marketValue * (1 + PROPERTY_APPRECIATION_RATE));
+    let nextCondition = entry.condition;
+    let nextRental = entry.rental ? { ...entry.rental } : entry.rental;
+
+    if (nextRental) {
+      const incidentRate = TENANT_INCIDENT_RISK_BY_TIER[nextRental.riskTier] ?? 0.12;
+      const hadIncident = rng() < incidentRate;
+      const collected = hadIncident
+        ? Math.round(nextRental.annualRent * 0.6)
+        : Math.round(nextRental.annualRent);
+      totalRentalIncome += collected;
+      nextRental = {
+        ...nextRental,
+        yearsOccupied: nextRental.yearsOccupied + 1,
+      };
+      const baseCond = finiteNumber(nextCondition) ? nextCondition : 100;
+      nextCondition = Math.max(10, baseCond - (hadIncident ? 15 : 6));
+
+      if (hadIncident) {
+        events.push({
+          id: createId(),
+          age: character.age + 1,
+          year: character.birthYear + character.age + 1,
+          title: 'Tenant Repair Incident',
+          message: `Your tenant at ${entry.name} paid only $${collected.toLocaleString()} and left minor property wear.`,
+          category: 'misfortune',
+          icon: '🔧',
+        });
+      }
+    } else if (finiteNumber(nextCondition)) {
+      nextCondition = Math.max(10, nextCondition - 3);
+    }
+
     return {
       ...entry,
-      marketValue: Math.round(entry.marketValue * (1 + PROPERTY_APPRECIATION_RATE)),
+      marketValue: appreciatedValue,
       mortgage: entry.mortgage ? { ...entry.mortgage } : null,
+      ...(nextCondition !== undefined ? { condition: nextCondition } : {}),
+      ...(entry.rental !== undefined ? { rental: nextRental } : {}),
     };
   });
+
+  if (totalRentalIncome > 0 && events.length === 0) {
+    events.push({
+      id: createId(),
+      age: character.age + 1,
+      year: character.birthYear + character.age + 1,
+      title: 'Rental Income Collected',
+      message: `Collected $${totalRentalIncome.toLocaleString()} in rent from your properties.`,
+      category: 'money',
+      icon: '🏘️',
+    });
+  }
+
+  let pool = cashOnHand + incoming + totalRentalIncome;
 
   for (const entry of next) {
     if (!isValidOwnedProperty(entry) || !entry.mortgage || entry.mortgage.principal <= 0) continue;
@@ -310,5 +375,10 @@ export function progressPropertiesForYear(
     entry.mortgage.principal -= payment.paid;
   }
 
-  return { properties: next, cashSpent: cashOnHand + incoming - pool };
+  return {
+    properties: next,
+    cashSpent: cashOnHand + incoming + totalRentalIncome - pool,
+    rentalIncomeEarned: totalRentalIncome,
+    events,
+  };
 }
