@@ -12,6 +12,10 @@ import {
   evaluateHousingForYear,
   HOMELESSNESS_DEATH_CAUSE,
 } from '../../assets/services/housingService'
+import {
+  settleFinanceInflowsForYear,
+  settleFinanceOutflowsForYear,
+} from '../../finance/services/financeProgressionService'
 import { progressPetsForYear } from '../../pets/services/petService'
 import { progressHealthcareForYear } from '../../healthcare/services/healthcareService'
 import { progressActivitiesForYear } from '../../activities/services/activitiesService'
@@ -489,19 +493,38 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     cohortEvents.push(...driftResult.departedEvents);
   }
 
+  const financeInflows = settleFinanceInflowsForYear(character, nextAge);
   const incomingCash =
-    (careerProgress.netPayEarned || 0) + businessPayout + spouseCashContribution;
+    (careerProgress.netPayEarned || 0) +
+    businessPayout +
+    spouseCashContribution +
+    financeInflows.passiveCashInflow;
   const propertyYear = progressPropertiesForYear(character, incomingCash);
   const cashOnHand = Number.isFinite(character.cash) ? Math.max(0, character.cash) : 0;
   const incomingPool = Number.isFinite(incomingCash) ? Math.max(0, incomingCash) : 0;
-  const petSpendable = Math.max(0, cashOnHand + incomingPool - propertyYear.cashSpent);
+  const financeOutflowSpendable = Math.max(0, cashOnHand + incomingPool - propertyYear.cashSpent);
+  const characterForFinanceOutflows =
+    financeInflows.finance !== undefined
+      ? { ...character, finance: financeInflows.finance }
+      : character;
+  const financeOutflows = settleFinanceOutflowsForYear(
+    characterForFinanceOutflows,
+    nextAge,
+    financeOutflowSpendable,
+    { isIncarceratedForYear: incarceratedAtStart }
+  );
+  const petSpendable = Math.max(0, financeOutflowSpendable - financeOutflows.cashSpent);
   const petYear = progressPetsForYear(character, petSpendable);
-  const housingYear = evaluateHousingForYear(character, nextAge, {
+  const characterForHousing =
+    financeOutflows.finance !== undefined
+      ? { ...character, finance: financeOutflows.finance }
+      : character;
+  const housingYear = evaluateHousingForYear(characterForHousing, nextAge, {
     isIncarceratedForYear: incarceratedAtStart,
   });
   const healthcareSpendable = Math.max(
     0,
-    cashOnHand + incomingPool - propertyYear.cashSpent - petYear.cashSpent
+    financeOutflowSpendable - financeOutflows.cashSpent - petYear.cashSpent
   );
   const externalHealthDelta =
     (yearlyChanges.health ?? 0) +
@@ -514,9 +537,8 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
   );
   const activitiesSpendable = Math.max(
     0,
-    cashOnHand +
-      incomingPool -
-      propertyYear.cashSpent -
+    financeOutflowSpendable -
+      financeOutflows.cashSpent -
       petYear.cashSpent -
       healthcareYear.cashSpent
   );
@@ -545,6 +567,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
       childBirthHappinessDelta +
       petYear.happinessDelta +
       housingYear.happinessDelta +
+      financeOutflows.happinessDelta +
       healthcareYear.happinessDelta +
       activitiesYear.happinessDelta +
       crimeYear.happinessDelta,
@@ -566,6 +589,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     cash:
       incomingCash -
       propertyYear.cashSpent -
+      financeOutflows.cashSpent -
       petYear.cashSpent -
       healthcareYear.cashSpent -
       activitiesYear.cashSpent -
@@ -630,6 +654,14 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
         ? { crime: character.crime }
         : {}),
       ...(character.assets ? { assets: { properties: propertyYear.properties } } : {}),
+      bankBalance:
+        (Number.isFinite(character.bankBalance) ? character.bankBalance : 0) +
+        financeInflows.savingsInterestAdded,
+      ...(financeOutflows.finance !== undefined
+        ? { finance: financeOutflows.finance }
+        : character.finance
+        ? { finance: character.finance }
+        : {}),
       housing: housingYear.housing,
       ...(activitiesYear.activities !== undefined
         ? { activities: activitiesYear.activities }
@@ -648,6 +680,8 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
         ...businessEvents,
         ...cohortEvents,
         ...petYear.events,
+        ...financeInflows.events,
+        ...financeOutflows.events,
         ...housingYear.events,
         ...healthcareYear.events,
         ...activitiesYear.events,

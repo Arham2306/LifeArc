@@ -154,14 +154,14 @@ export const MenuScreen: React.FC<MenuScreenProps> = ({
     },
     {
       id: 'assets',
-      title: 'Assets & Real Estate',
+      title: 'Assets & Finance',
       subtitle: isAssetsUnlocked
         ? housingSummary.status === 'unhoused'
-          ? 'Unhoused — purchase a home to end yearly Health & Happiness loss'
+          ? 'Unhoused — rent an apartment or buy a home to stop health loss'
           : housingSummary.status === 'with_parents'
-            ? `Living with parents — buy a home before age ${housingSummary.moveOutDeadlineAge}`
-            : 'Owned homes, market appreciation, and property management'
-        : 'Unlocks at age 18 (Buy homes & real estate)',
+            ? `Living with parents — buy or rent before age ${housingSummary.moveOutDeadlineAge}`
+            : 'Banking, savings, loans, renting & real estate'
+        : 'Unlocks at age 18 (Banking, loans, renting & real estate)',
       icon: <Home className="w-5 h-5 stroke-[2.5] text-sky-950" />,
       iconBg: isAssetsUnlocked ? 'bg-sky-400' : 'bg-sky-300',
       badgeLabel: assetsBadgeLabel,

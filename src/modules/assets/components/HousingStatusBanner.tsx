@@ -47,12 +47,14 @@ export const HousingStatusBanner: React.FC<HousingStatusBannerProps> = ({ charac
         {housingSummary.status === 'housed'
           ? housingSummary.ownedHomeCount > 0
             ? `Secured in your own home (${housingSummary.ownedHomeCount} owned). Protected from homelessness penalties.`
-            : 'Independent housing secured.'
+            : housingSummary.activeLeaseName
+              ? `Renting ${housingSummary.activeLeaseName} ($${(housingSummary.activeLeaseRent ?? 0).toLocaleString()}/yr). Protected from homelessness penalties while rent is paid.`
+              : 'Independent housing secured.'
           : housingSummary.status === 'unhoused'
-            ? 'Without a home, Health and Happiness decline each year on Age Up. Buy any property below to stop future penalties.'
+            ? 'Without a home, Health and Happiness decline each year on Age Up. Buy a property or rent an apartment below to stop future penalties.'
             : character.age < 18
-              ? `Living with your parents. Expect to purchase your own home by age ${housingSummary.moveOutDeadlineAge}.`
-              : `Living with parents (${housingSummary.yearsUntilDeadline} year${housingSummary.yearsUntilDeadline === 1 ? '' : 's'} left). Buy any home below before age ${housingSummary.moveOutDeadlineAge}.`}
+              ? `Living with your parents. Expect to purchase or rent a home by age ${housingSummary.moveOutDeadlineAge}.`
+              : `Living with parents (${housingSummary.yearsUntilDeadline} year${housingSummary.yearsUntilDeadline === 1 ? '' : 's'} left). Buy a home or rent an apartment below before age ${housingSummary.moveOutDeadlineAge}.`}
       </p>
     </div>
   );

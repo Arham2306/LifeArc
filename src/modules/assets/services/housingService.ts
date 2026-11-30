@@ -1,5 +1,6 @@
 import type { CharacterProfile, LifeEvent } from '../../../types/game';
 import { createId } from '../../../utils/id';
+import { getActiveApartmentLease } from '../../finance/services/financeSelectors';
 import type {
   HousingArrangement,
   HousingNoticeKind,
@@ -48,6 +49,8 @@ export interface HousingSummary {
   isInGraceWindow: boolean;
   pendingNotice: HousingNoticeKind | null;
   ownedHomeCount: number;
+  activeLeaseName?: string | null;
+  activeLeaseRent?: number | null;
 }
 
 function finiteNumber(value: unknown): value is number {
@@ -96,10 +99,14 @@ export function resolveActiveIndependentArrangement(
     return 'owned_property';
   }
 
-  // Future hook points for explicit lease / campus housing providers.
+  if (getActiveApartmentLease(character) !== null) {
+    return 'rented_accommodation';
+  }
+
+  // Respect explicit campus housing or legacy test fixtures without a finance slice.
   if (
-    existingHousing?.arrangement === 'rented_accommodation' ||
-    existingHousing?.arrangement === 'university_accommodation'
+    existingHousing?.arrangement === 'university_accommodation' ||
+    (character.finance === undefined && existingHousing?.arrangement === 'rented_accommodation')
   ) {
     return existingHousing.arrangement;
   }
@@ -194,7 +201,10 @@ export function sanitizeOrInitializeHousingState(character: CharacterProfile): P
   let arrangement: HousingArrangement;
   if (independent !== null) {
     arrangement = independent;
-  } else if (rawArrangement === 'owned_property') {
+  } else if (
+    rawArrangement === 'owned_property' ||
+    (rawArrangement === 'rented_accommodation' && character.finance !== undefined)
+  ) {
     const safeAge = finiteNumber(character.age) ? Math.floor(character.age) : 0;
     const rawDeadline = finiteNumber(raw.moveOutDeadlineAge)
       ? Math.max(18, Math.trunc(raw.moveOutDeadlineAge))
@@ -279,6 +289,7 @@ export function getHousingSummary(character: CharacterProfile): HousingSummary {
   const status = deriveHousingStatus(housing.arrangement);
   const safeAge = finiteNumber(character.age) ? Math.max(0, Math.floor(character.age)) : 0;
   const yearsUntilDeadline = Math.max(0, housing.moveOutDeadlineAge - safeAge);
+  const activeLease = getActiveApartmentLease(character);
 
   return {
     arrangement: housing.arrangement,
@@ -291,6 +302,8 @@ export function getHousingSummary(character: CharacterProfile): HousingSummary {
       status === 'with_parents' && safeAge >= 18 && safeAge < housing.moveOutDeadlineAge,
     pendingNotice: housing.pendingNotice ?? null,
     ownedHomeCount: validProperties(character).length,
+    activeLeaseName: activeLease?.name ?? null,
+    activeLeaseRent: activeLease?.annualRent ?? null,
   };
 }
 
@@ -391,14 +404,71 @@ export function applyHousingOnPropertySold(
     };
   }
 
-  // Respect non-property independent accommodations if ever active in the future.
   if (
-    current.arrangement === 'rented_accommodation' ||
+    getActiveApartmentLease(character) !== null ||
+    (character.finance === undefined && current.arrangement === 'rented_accommodation') ||
     current.arrangement === 'university_accommodation'
   ) {
     return {
       ...current,
+      arrangement:
+        getActiveApartmentLease(character) !== null
+          ? 'rented_accommodation'
+          : current.arrangement,
       yearsUnhoused: 0,
+      pendingNotice: null,
+    };
+  }
+
+  const safeAge = finiteNumber(character.age) ? Math.max(0, Math.floor(character.age)) : 0;
+  if (safeAge < current.moveOutDeadlineAge && current.movedOutAtAge === undefined) {
+    return {
+      ...current,
+      arrangement: 'with_parents',
+      yearsUnhoused: 0,
+    };
+  }
+
+  return {
+    ...current,
+    arrangement: 'unhoused',
+    movedOutAtAge: current.movedOutAtAge ?? safeAge,
+    yearsUnhoused: 0,
+  };
+}
+
+/**
+ * Transitions housing when an apartment lease is signed.
+ */
+export function applyHousingOnLeaseSigned(character: CharacterProfile): PlayerHousingState {
+  const current = sanitizeOrInitializeHousingState(character);
+  if (validProperties(character).length > 0) {
+    return {
+      ...current,
+      arrangement: 'owned_property',
+      yearsUnhoused: 0,
+      pendingNotice: null,
+    };
+  }
+  return {
+    ...current,
+    arrangement: 'rented_accommodation',
+    yearsUnhoused: 0,
+    pendingNotice: null,
+  };
+}
+
+/**
+ * Updates housing when an apartment lease ends or is terminated.
+ */
+export function applyHousingOnLeaseEnded(character: CharacterProfile): PlayerHousingState {
+  const current = sanitizeOrInitializeHousingState(character);
+  if (validProperties(character).length > 0) {
+    return {
+      ...current,
+      arrangement: 'owned_property',
+      yearsUnhoused: 0,
+      pendingNotice: null,
     };
   }
 

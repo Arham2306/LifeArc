@@ -66,7 +66,7 @@ export interface ProbationTermEntry {
 
 export type ProbationActionId = 'check_in' | 'community_service';
 
-export type FinancingChannel = 'commercial_loan' | 'angel_equity' | 'mortgage';
+export type FinancingChannel = 'commercial_loan' | 'angel_equity' | 'mortgage' | 'personal_loan';
 
 export interface FinancingEligibilityResult {
   eligible: boolean;

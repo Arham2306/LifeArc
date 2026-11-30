@@ -1,6 +1,12 @@
 import type { CharacterProfile, LifeEvent } from '../../../types/game';
 import { createId } from '../../../utils/id';
 import { evaluateFinancingEligibility } from '../../crime/services/crimeSelectors';
+import {
+  getTotalCdPrincipal,
+  getTotalInvestmentsMarketValue,
+  getTotalPersonalLoanPrincipal,
+  getTotalVehiclesMarketValue,
+} from '../../finance/services/financeSelectors';
 import { getPropertyListing } from '../data/propertyCatalog';
 import type { OwnedProperty, PlayerAssetPortfolio, PropertyMortgage, PropertyType } from '../types';
 import {
@@ -85,7 +91,17 @@ export function calculatePlayerNetWorth(character: CharacterProfile): number {
     marketValue += property.marketValue;
     if (property.mortgage) mortgagePrincipal += property.mortgage.principal;
   }
-  return cash + bankBalance + marketValue - mortgagePrincipal - studentDebtOf(character);
+  return (
+    cash +
+    bankBalance +
+    marketValue +
+    getTotalCdPrincipal(character) +
+    getTotalInvestmentsMarketValue(character) +
+    getTotalVehiclesMarketValue(character) -
+    mortgagePrincipal -
+    studentDebtOf(character) -
+    getTotalPersonalLoanPrincipal(character)
+  );
 }
 
 export function stampPlayerNetWorth<T extends CharacterProfile>(character: T): T {

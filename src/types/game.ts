@@ -8,6 +8,7 @@ import type { PlayerHealthcare } from '../modules/healthcare/types'
 import type { PlayerCrimeState } from '../modules/crime/types'
 import type { WorldSimulationState } from '../modules/autonomy/types'
 import type { PlayerActivitiesState } from '../modules/activities/types'
+import type { PlayerFinanceState } from '../modules/finance/types'
 
 export interface CharacterStats {
   health: number;      // 0 - 100
@@ -191,6 +192,8 @@ export interface CharacterProfile {
   business?: ActiveBusinessProfile | null;
   /** Personally owned residential property. Absent on lives started before Module 8. */
   assets?: PlayerAssetPortfolio;
+  /** Banking, savings CDs, personal loans, apartment lease, investments, and vehicles. Absent until first finance interaction. */
+  finance?: PlayerFinanceState;
   /** Independent housing, parental move-out timeline, and unhoused tracking. */
   housing?: PlayerHousingState;
   /** Books, equipment, and hobbies. Absent until the first lifestyle purchase. */

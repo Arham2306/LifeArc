@@ -1,6 +1,11 @@
 import type { CharacterProfile } from '../../../types/game';
 import type { ActiveBusinessProfile } from '../../business/types';
 import type { CareerField } from '../../career/types';
+import {
+  estimateAnnualPassiveIncome,
+  getCreditMissedPayments,
+  getTotalPersonalLoanPrincipal,
+} from '../../finance/services/financeSelectors';
 import { isValidCrimeId } from '../data/crimeCatalog';
 import type {
   CrimeEligibilityResult,
@@ -1075,11 +1080,12 @@ function sumValidPropertyMortgagePrincipal(
  * when personally guaranteed (`corporate_only` business debt is excluded from personal DTI).
  */
 export function calculatePersonalLiabilitiesForUnderwriting(
-  character: Pick<CharacterProfile, 'education' | 'crime' | 'assets' | 'business'>,
+  character: Pick<CharacterProfile, 'education' | 'crime' | 'assets' | 'business' | 'finance'>,
 ): number {
   const studentDebt = Math.max(0, character.education?.studentDebt ?? 0);
   const legalDebt = getTotalLegalDebt(character);
   const mortgageDebt = sumValidPropertyMortgagePrincipal(character);
+  const personalLoanDebt = getTotalPersonalLoanPrincipal(character);
   const biz = character.business as BusinessWithLoanGuaranteeMeta | null | undefined;
   const guaranteedBusinessDebt =
     biz &&
@@ -1088,15 +1094,16 @@ export function calculatePersonalLiabilitiesForUnderwriting(
       ? Math.max(0, biz.outstandingLoan)
       : 0;
 
-  return Math.round(studentDebt + legalDebt + mortgageDebt + guaranteedBusinessDebt);
+  return Math.round(studentDebt + legalDebt + mortgageDebt + personalLoanDebt + guaranteedBusinessDebt);
 }
 
 /**
  * Estimates annual personal income for credit underwriting from civilian employment
- * (respecting any pre-trial administrative leave multiplier) and active business earnings.
+ * (respecting any pre-trial administrative leave multiplier), active business earnings,
+ * and recurring finance passive income.
  */
 export function estimateAnnualUnderwritingIncome(
-  character: Pick<CharacterProfile, 'career' | 'business'>,
+  character: Pick<CharacterProfile, 'career' | 'business' | 'bankBalance' | 'finance'>,
 ): number {
   const job = character.career?.currentJob as
     | (NonNullable<CharacterProfile['career']['currentJob']> & {
@@ -1121,7 +1128,12 @@ export function estimateAnnualUnderwritingIncome(
       )
     : 0;
 
-  return jobIncome + bizIncome;
+  const passiveIncome = estimateAnnualPassiveIncome({
+    bankBalance: character.bankBalance ?? 0,
+    finance: character.finance,
+  });
+
+  return jobIncome + bizIncome + passiveIncome;
 }
 
 /**
@@ -1138,7 +1150,9 @@ export function evaluateFinancingEligibility(
   const annualIncome = estimateAnnualUnderwritingIncome(character);
   const normalizedRequest = Math.max(0, Math.round(requestedAmount));
   const projectedPersonalDebt =
-    channel === 'mortgage' ? personalLiabilities + normalizedRequest : personalLiabilities;
+    channel === 'mortgage' || channel === 'personal_loan'
+      ? personalLiabilities + normalizedRequest
+      : personalLiabilities;
   const debtToIncomeRatio =
     annualIncome > 0 ? Number((projectedPersonalDebt / annualIncome).toFixed(2)) : null;
 
@@ -1319,6 +1333,92 @@ export function evaluateFinancingEligibility(
       eligible: true,
       channel,
       extraDownPaymentRate,
+      personalLiabilities,
+      annualIncome,
+      debtToIncomeRatio,
+      criminalRecordRisk,
+    };
+  }
+
+  if (channel === 'personal_loan') {
+    if (normalizedRequest <= 0) {
+      return {
+        eligible: false,
+        channel,
+        reason: 'Personal loan underwriting requires a positive loan amount.',
+        extraDownPaymentRate,
+        personalLiabilities,
+        annualIncome,
+        debtToIncomeRatio,
+        criminalRecordRisk,
+      };
+    }
+
+    if (character.age < 18) {
+      return {
+        eligible: false,
+        channel,
+        reason: 'Personal loans require being at least 18 years old.',
+        extraDownPaymentRate,
+        personalLiabilities,
+        annualIncome,
+        debtToIncomeRatio,
+        criminalRecordRisk,
+      };
+    }
+
+    if (getCreditMissedPayments(character) >= 3) {
+      return {
+        eligible: false,
+        channel,
+        reason: 'Denied due to repeated missed loan payments on your credit history.',
+        extraDownPaymentRate,
+        personalLiabilities,
+        annualIncome,
+        debtToIncomeRatio,
+        criminalRecordRisk,
+      };
+    }
+
+    if (totalLegalDebt > 0 && totalLegalDebt > Math.max(2500, annualIncome * 0.4)) {
+      return {
+        eligible: false,
+        channel,
+        reason: 'Personal loan denied due to unpaid court debt.',
+        extraDownPaymentRate,
+        personalLiabilities,
+        annualIncome,
+        debtToIncomeRatio,
+        criminalRecordRisk,
+      };
+    }
+
+    const maxPersonalDti = hasViolentRecord ? 2.5 : 3.5;
+    const netLiquidReserves = liquidAssets - personalLiabilities;
+    const hasIncomeQualification =
+      annualIncome > 0 && (debtToIncomeRatio === null || debtToIncomeRatio <= maxPersonalDti);
+    const hasReserveQualification = netLiquidReserves >= normalizedRequest * 0.5;
+
+    if (!hasIncomeQualification && !hasReserveQualification) {
+      return {
+        eligible: false,
+        channel,
+        reason:
+          annualIncome <= 0
+            ? 'Personal loan requires verifiable income or net liquid reserves covering at least 50% of the loan.'
+            : `Personal debt-to-income ratio (${debtToIncomeRatio}x) exceeds personal loan limit (${maxPersonalDti}x).`,
+        extraDownPaymentRate,
+        personalLiabilities,
+        annualIncome,
+        debtToIncomeRatio,
+        criminalRecordRisk,
+      };
+    }
+
+    return {
+      eligible: true,
+      channel,
+      extraDownPaymentRate: 0,
       personalLiabilities,
       annualIncome,
       debtToIncomeRatio,
