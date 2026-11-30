@@ -1,5 +1,6 @@
 import type { CharacterProfile } from '../../../types/game';
 import { SAVINGS_ANNUAL_APY } from '../data/bankingCatalog';
+import { getInvestmentAsset } from '../data/investmentCatalog';
 import type {
   ActiveApartmentLease,
   CertificateOfDeposit,
@@ -140,6 +141,13 @@ export function getActiveApartmentLease(
   return getSanitizedFinanceState(character).activeLease;
 }
 
+export function getActiveHoldings(
+  character: Pick<CharacterProfile, 'finance'>,
+): InvestmentHolding[] {
+  if (!character.finance) return [];
+  return getSanitizedFinanceState(character).holdings ?? [];
+}
+
 export function getTotalCdPrincipal(
   character: Pick<CharacterProfile, 'finance'>,
 ): number {
@@ -201,8 +209,32 @@ export function getCreditMissedPayments(
 }
 
 /**
- * Estimates recurring annual passive income from opt-in savings interest and active CDs.
- * Returns 0 when the character has not initialized the Finance module.
+ * Estimates annual dividends and bond coupon payouts across current investment holdings.
+ */
+export function estimateAnnualDividendIncome(
+  character: Pick<CharacterProfile, 'finance'>,
+): number {
+  const holdings = getActiveHoldings(character);
+  if (holdings.length === 0) return 0;
+  const prices = character.finance?.marketState?.prices;
+  let total = 0;
+
+  for (const holding of holdings) {
+    const asset = getInvestmentAsset(holding.ticker);
+    if (!asset || asset.dividendYield <= 0) continue;
+    const price =
+      prices && finiteNumber(prices[holding.ticker]) && prices[holding.ticker] > 0
+        ? prices[holding.ticker]
+        : holding.avgCostBasis;
+    total += holding.shares * price * asset.dividendYield;
+  }
+
+  return Math.round(total);
+}
+
+/**
+ * Estimates recurring annual passive income from opt-in savings interest, active CDs,
+ * and investment dividends/bond coupons. Returns 0 when Finance is uninitialized.
  */
 export function estimateAnnualPassiveIncome(
   character: Pick<CharacterProfile, 'bankBalance' | 'finance'>,
@@ -220,7 +252,7 @@ export function estimateAnnualPassiveIncome(
     total += cd.principal * cd.apy;
   }
 
-  return Math.round(total);
+  return Math.round(total) + estimateAnnualDividendIncome(character);
 }
 
 export function deriveCreditStanding(

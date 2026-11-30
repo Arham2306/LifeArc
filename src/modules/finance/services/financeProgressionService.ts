@@ -1,8 +1,10 @@
 import type { CharacterProfile, LifeEvent } from '../../../types/game';
 import { createId } from '../../../utils/id';
 import { SAVINGS_ANNUAL_APY } from '../data/bankingCatalog';
+import { getInvestmentAsset } from '../data/investmentCatalog';
 import type { CertificateOfDeposit, PersonalLoan, PlayerFinanceState } from '../types';
 import { getSanitizedFinanceState } from './financeSelectors';
+import { advanceMarketForYear, getEffectiveMarketState } from './marketService';
 
 export interface FinanceYearInflowResult {
   passiveCashInflow: number;
@@ -42,12 +44,14 @@ function financeYearEvent(
 }
 
 /**
- * Settles annual passive finance inflows (opt-in High-Yield Savings APY and CD maturities).
+ * Settles annual passive finance inflows (opt-in High-Yield Savings APY, CD maturities,
+ * simulated market cycle progression, and stock/ETF/bond dividends).
  * Strictly no-ops when `character.finance` is undefined so legacy bankBalance fixtures stay untouched.
  */
 export function settleFinanceInflowsForYear(
   character: CharacterProfile,
   nextAge: number,
+  rng: () => number = Math.random,
 ): FinanceYearInflowResult {
   if (character.finance === undefined) {
     return {
@@ -63,6 +67,7 @@ export function settleFinanceInflowsForYear(
   let savingsInterestAdded = 0;
   let passiveCashInflow = 0;
   let cdInterestEarned = 0;
+  let dividendIncome = 0;
 
   const bank = Number.isFinite(character.bankBalance) ? Math.max(0, character.bankBalance) : 0;
   if (finance.savingsAccountActive && bank > 0) {
@@ -105,13 +110,62 @@ export function settleFinanceInflowsForYear(
     }
   }
 
+  let nextMarketState = finance.marketState;
+  const holdings = finance.holdings ?? [];
+  if (finance.marketState !== undefined || holdings.length > 0) {
+    const marketAdvance = advanceMarketForYear(
+      getEffectiveMarketState(character),
+      nextAge,
+      rng,
+    );
+    nextMarketState = marketAdvance.marketState;
+
+    if (holdings.length > 0) {
+      let rawDividends = 0;
+      for (const holding of holdings) {
+        const asset = getInvestmentAsset(holding.ticker);
+        if (!asset || asset.dividendYield <= 0) continue;
+        const updatedPrice = nextMarketState.prices[holding.ticker] ?? holding.avgCostBasis;
+        rawDividends += holding.shares * updatedPrice * asset.dividendYield;
+      }
+      dividendIncome = Math.round(rawDividends);
+      if (dividendIncome > 0) {
+        passiveCashInflow += dividendIncome;
+      }
+      if (dividendIncome >= 25) {
+        events.push(
+          financeYearEvent(
+            character,
+            nextAge,
+            'Dividends & Bond Coupons',
+            `Collected $${dividendIncome.toLocaleString()} in dividends and bond coupon payouts.`,
+            '📈',
+          ),
+        );
+      }
+      if (marketAdvance.headlineEvent) {
+        events.push(
+          financeYearEvent(
+            character,
+            nextAge,
+            marketAdvance.headlineEvent.title,
+            marketAdvance.headlineEvent.message,
+            marketAdvance.headlineEvent.icon,
+            marketAdvance.headlineEvent.category,
+          ),
+        );
+      }
+    }
+  }
+
   return {
     passiveCashInflow,
     savingsInterestAdded,
     finance: {
       ...finance,
       cds: remainingCds,
-      lastYearPassiveIncome: savingsInterestAdded + cdInterestEarned,
+      ...(nextMarketState !== undefined ? { marketState: nextMarketState } : {}),
+      lastYearPassiveIncome: savingsInterestAdded + cdInterestEarned + dividendIncome,
     },
     events,
   };

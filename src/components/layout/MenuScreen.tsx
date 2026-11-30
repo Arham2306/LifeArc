@@ -160,8 +160,8 @@ export const MenuScreen: React.FC<MenuScreenProps> = ({
           ? 'Unhoused — rent an apartment or buy a home to stop health loss'
           : housingSummary.status === 'with_parents'
             ? `Living with parents — buy or rent before age ${housingSummary.moveOutDeadlineAge}`
-            : 'Banking, savings, loans, renting & real estate'
-        : 'Unlocks at age 18 (Banking, loans, renting & real estate)',
+            : 'Banking, stocks, crypto, renting & real estate'
+        : 'Unlocks at age 18 (Banking, investments, renting & real estate)',
       icon: <Home className="w-5 h-5 stroke-[2.5] text-sky-950" />,
       iconBg: isAssetsUnlocked ? 'bg-sky-400' : 'bg-sky-300',
       badgeLabel: assetsBadgeLabel,

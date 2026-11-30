@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Home,
   Landmark,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
@@ -11,13 +12,19 @@ import { CartoonButton } from '../../../components/ui/CartoonButton';
 import type { CharacterProfile } from '../../../types/game';
 import { ApartmentLeasingSection } from '../../finance/components/ApartmentLeasingSection';
 import { BankingView } from '../../finance/components/BankingView';
+import { InvestmentsView } from '../../finance/components/InvestmentsView';
 import {
   estimateAnnualPassiveIncome,
   getActiveApartmentLease,
   getSanitizedFinanceState,
   getTotalCdPrincipal,
+  getTotalInvestmentsMarketValue,
   getTotalPersonalLoanPrincipal,
 } from '../../finance/services/financeSelectors';
+import {
+  getEffectiveMarketState,
+  getMarketRegimeMeta,
+} from '../../finance/services/marketService';
 import { PROPERTY_CATALOG, getPropertyListing } from '../data/propertyCatalog';
 import { propertyIllustration } from '../data/propertyIllustrations';
 import {
@@ -36,7 +43,7 @@ import { PropertyDetailModal } from './PropertyDetailModal';
 import { PropertyListingCard } from './PropertyListingCard';
 import { createTransactionGuard } from './transactionGuard';
 
-export type AssetsHubSection = 'banking' | 'real_estate';
+export type AssetsHubSection = 'banking' | 'investments' | 'real_estate';
 export type RealEstateSubTab = 'homes' | 'rent';
 
 interface AssetsScreenProps {
@@ -98,6 +105,8 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
   );
   const cdPrincipal = getTotalCdPrincipal(character);
   const bankAndCds = Math.round((character.bankBalance || 0) + cdPrincipal);
+  const investmentsValue = getTotalInvestmentsMarketValue(character);
+  const marketRegimeMeta = getMarketRegimeMeta(getEffectiveMarketState(character).regime);
   const personalLoansBalance = getTotalPersonalLoanPrincipal(character);
   const studentDebt = Math.max(0, character.education?.studentDebt ?? 0);
   const totalDebt = Math.round(mortgageBalance + personalLoansBalance + studentDebt);
@@ -147,6 +156,15 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
       badgeVariant: financeState.loans.length > 0 ? 'amber' : 'emerald',
     },
     {
+      id: 'investments',
+      title: 'Investments & Crypto',
+      subtitle: 'Index ETFs, stocks, bonds & cryptocurrencies with live market cycles',
+      icon: <TrendingUp className="w-5 h-5 stroke-[2.5] text-indigo-950" />,
+      iconBg: 'bg-indigo-400',
+      badgeLabel: investmentsValue > 0 ? money(investmentsValue) : marketRegimeMeta.label,
+      badgeVariant: investmentsValue > 0 ? 'emerald' : marketRegimeMeta.badgeVariant,
+    },
+    {
       id: 'real_estate',
       title: 'Real Estate & Housing',
       subtitle: 'Rent an apartment or buy, mortgage & sell residential homes',
@@ -172,9 +190,11 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
   const sectionHeaderTitle =
     activeSection === 'banking'
       ? 'Banking & Credit'
-      : activeSection === 'real_estate'
-        ? 'Real Estate & Housing'
-        : 'Assets & Finance';
+      : activeSection === 'investments'
+        ? 'Investments & Crypto'
+        : activeSection === 'real_estate'
+          ? 'Real Estate & Housing'
+          : 'Assets & Finance';
 
   return (
     <div className="p-4 flex flex-col gap-3.5 bg-white min-h-[480px]">
@@ -221,23 +241,24 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 bg-white p-2">
+                <div>Investments</div>
+                <div className="font-mono text-xs font-black text-indigo-800 mt-0.5">
+                  {money(investmentsValue)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-2">
                 <div>Real Estate</div>
                 <div className="font-mono text-xs font-black text-slate-950 mt-0.5">
                   {money(propertyValue)}
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-2">
-                <div>Total Debt</div>
-                <div className="font-mono text-xs font-black text-rose-700 mt-0.5">
-                  {money(totalDebt)}
-                </div>
-              </div>
             </div>
 
-            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600">
+            <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 flex-wrap gap-1">
               <span>
                 {owned.length} of {PROPERTY_PORTFOLIO_CAP} homes
                 {activeLease ? ` • Renting ${activeLease.name}` : ''}
+                {totalDebt > 0 ? ` • Debt ${money(totalDebt)}` : ''}
               </span>
               {passiveIncomeEstimate > 0 && (
                 <span className="font-mono font-black text-emerald-700">
@@ -292,6 +313,19 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
             </span>
           </div>
           <BankingView character={character} onUpdateCharacter={onUpdateCharacter} />
+        </>
+      ) : activeSection === 'investments' ? (
+        <>
+          <div className="rounded-2xl border-2 border-slate-900 bg-white p-3 shadow-[2px_2px_0_#0f172a] flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-indigo-700 stroke-[2.5]" />
+              <span className="text-sm font-black text-slate-950">{sectionHeaderTitle}</span>
+            </div>
+            <span className="text-[11px] font-mono font-black text-indigo-800">
+              {money(investmentsValue)}
+            </span>
+          </div>
+          <InvestmentsView character={character} onUpdateCharacter={onUpdateCharacter} />
         </>
       ) : (
         <>
