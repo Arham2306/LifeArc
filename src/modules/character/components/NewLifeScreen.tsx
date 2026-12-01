@@ -23,23 +23,28 @@ interface NewLifeScreenProps {
 }
 
 export const NewLifeScreen: React.FC<NewLifeScreenProps> = ({ onStartLife }) => {
-  const [gender, setGender] = useState<'male' | 'female' | 'non-binary'>('male')
-  const [firstName, setFirstName] = useState('Leo')
-  const [lastName, setLastName] = useState('Bennett')
+  const [initialIdentity] = useState(() => {
+    const genders: ('male' | 'female' | 'non-binary')[] = ['male', 'female', 'non-binary']
+    const gender = genders[Math.floor(Math.random() * genders.length)]
+    return { gender, ...getRandomName(gender) }
+  })
+  const [gender, setGender] = useState<'male' | 'female' | 'non-binary'>(initialIdentity.gender)
+  const [firstName, setFirstName] = useState(initialIdentity.firstName)
+  const [lastName, setLastName] = useState(initialIdentity.lastName)
 
   // Location states
   const [countries, setCountries] = useState<CountryItem[]>([])
-  const [selectedCountryName, setSelectedCountryName] = useState<string>('United States')
+  const [selectedCountryName, setSelectedCountryName] = useState<string>('')
   const [cities, setCities] = useState<string[]>([])
-  const [selectedCityName, setSelectedCityName] = useState<string>('New York')
+  const [selectedCityName, setSelectedCityName] = useState<string>('')
 
   // Loading states
   const [isLoadingCountries, setIsLoadingCountries] = useState(true)
-  const [isLoadingCities, setIsLoadingCities] = useState(false)
+  const [isLoadingCities, setIsLoadingCities] = useState(true)
   const [validationError, setValidationError] = useState('')
-  const pendingRandomCityRef = useRef(false)
+  const pendingRandomCityRef = useRef(true)
 
-  // 1. Fetch all 250 countries on initial mount
+  // 1. Fetch all countries on initial mount and pick a random starting country & city
   useEffect(() => {
     let isMounted = true;
     async function loadCountries() {
@@ -49,9 +54,12 @@ export const NewLifeScreen: React.FC<NewLifeScreenProps> = ({ onStartLife }) => 
       setCountries(data);
       setIsLoadingCountries(false);
 
-      const initialCountry = data.find((c) => c.name === 'United States') || data[0];
-      if (initialCountry) {
+      if (data.length > 0) {
+        const initialCountry = data[Math.floor(Math.random() * data.length)];
+        pendingRandomCityRef.current = true;
         setSelectedCountryName(initialCountry.name);
+      } else {
+        setIsLoadingCities(false);
       }
     }
     loadCountries();
