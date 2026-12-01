@@ -33,10 +33,15 @@ export const STAT_META: Record<StatKey, StatMeta> = {
     icon: '😇',
     barClass: 'bg-gradient-to-r from-violet-400 to-purple-500',
   },
+  stress: {
+    label: 'Stress',
+    icon: '😰',
+    barClass: 'bg-gradient-to-r from-amber-400 to-rose-500',
+  },
 };
 
-/** Stats shown as bars on the main screen. Karma stays hidden, like in classic life sims. */
-export const VISIBLE_STATS: StatKey[] = ['health', 'happiness', 'smarts', 'looks'];
+/** Stats shown on the main screen HUD. Karma stays hidden, like in classic life sims. */
+export const VISIBLE_STATS: StatKey[] = ['health', 'happiness', 'smarts', 'looks', 'stress'];
 
 export type EffectKey = keyof StatEffects;
 
@@ -68,9 +73,15 @@ export const EFFECT_ORDER: EffectKey[] = [
   'happiness',
   'smarts',
   'looks',
+  'stress',
   'karma',
   'parents',
   'fatherRelationship',
   'motherRelationship',
   'cash',
 ];
+
+/** Returns true when a stat change helps the player (lower Stress is beneficial). */
+export function isStatDeltaBeneficial(key: EffectKey, value: number): boolean {
+  return key === 'stress' ? value < 0 : value > 0;
+}

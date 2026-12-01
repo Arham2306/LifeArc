@@ -2,7 +2,7 @@ import type { CharacterProfile, LifeEvent, StatEffects, StatKey } from '../../..
 import { stampPlayerNetWorth } from '../../assets/services/assetService'
 import { createId } from '../../../utils/id'
 
-const STAT_KEYS: StatKey[] = ['health', 'happiness', 'smarts', 'looks', 'karma'];
+const STAT_KEYS: StatKey[] = ['health', 'happiness', 'smarts', 'looks', 'karma', 'stress'];
 
 const clampStat = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
 
@@ -26,7 +26,7 @@ export function applyEffects(character: CharacterProfile, effects: StatEffects):
     const delta = effects[key];
     if (!delta) continue;
 
-    const before = stats[key];
+    const before = stats[key] ?? 0;
     const after = clampStat(before + delta);
     stats[key] = after;
     if (after !== before) applied[key] = after - before;

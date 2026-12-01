@@ -19,7 +19,12 @@ import {
 import { progressPetsForYear } from '../../pets/services/petService'
 import { progressHealthcareForYear } from '../../healthcare/services/healthcareService'
 import { progressActivitiesForYear } from '../../activities/services/activitiesService'
-import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors'
+import {
+  hasPendingCourtCase,
+  isCurrentlyIncarcerated,
+  isOnProbation,
+} from '../../crime/services/crimeSelectors'
+import { evaluateAnnualStressForYear } from '../../character/services/stressService'
 import { progressCrimeForYear } from '../../crime/services/crimeYearService'
 import { progressEducationForYear } from '../../education/services/educationService'
 import { progressCareerForYear } from '../../career/services/careerService'
@@ -60,6 +65,13 @@ function getAgeHealthDelta(age: number): number {
   return randomInt(-12, -3);
 }
 
+/** Yearly natural looks drift starting in mid-life. */
+function getAgeLooksDelta(age: number): number {
+  if (age < 40) return randomInt(-1, 1);
+  if (age < 60) return -1;
+  return -2;
+}
+
 /** Checks if a character passes away of natural old age this year. */
 function rollNaturalOldAgeDeath(age: number, health: number): boolean {
   if (age < 75) return false;
@@ -90,7 +102,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     happiness: (milestoneEffects.happiness ?? 0) + randomInt(-2, 2),
     health: (milestoneEffects.health ?? 0) + getAgeHealthDelta(nextAge),
     smarts: milestoneEffects.smarts ?? 0,
-    looks: (milestoneEffects.looks ?? 0) + randomInt(-1, 1),
+    looks: (milestoneEffects.looks ?? 0) + getAgeLooksDelta(nextAge),
   };
 
   // Age up parents alongside player (only if still living)
@@ -539,6 +551,58 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
   const housingYear = evaluateHousingForYear(characterForHousing, nextAge, {
     isIncarceratedForYear: incarceratedAtStart,
   });
+  const activeConditionCount = Array.isArray(character.healthcare?.conditions)
+    ? character.healthcare.conditions.filter(
+        (c) =>
+          c &&
+          typeof c === 'object' &&
+          ((c as { status?: string }).status === 'undiagnosed' ||
+            (c as { status?: string }).status === 'known')
+      ).length
+    : 0;
+  const petCount = petYear.animals.filter(
+    (animal) =>
+      animal &&
+      typeof animal === 'object' &&
+      (animal as { status?: string }).status === 'living'
+  ).length;
+  const practicedHobbyThisYear = Array.isArray(character.lifestyle?.hobbies)
+    ? character.lifestyle.hobbies.some(
+        (h) =>
+          h &&
+          typeof h === 'object' &&
+          (h as { lastActionAge?: number | null }).lastActionAge === character.age
+      )
+    : false;
+  const stressYear = evaluateAnnualStressForYear(character, {
+    nextAge,
+    isIncarceratedForYear: incarceratedAtStart,
+    isUnhoused: housingYear.housing.arrangement === 'unhoused',
+    studyPace: eduProgress.education.studyPace ?? 'steady',
+    educationStage: eduProgress.education.currentStage,
+    hasAcademicProbation: (eduProgress.education.academicProbationYears ?? 0) > 0,
+    hasActiveJob: Boolean(careerProgress.career.currentJob),
+    jobSalary: careerProgress.career.currentJob?.salary ?? 0,
+    jobPerformance: careerProgress.career.currentJob?.performance ?? 100,
+    isRetired:
+      character.occupation === 'Retired' ||
+      character.occupation === 'Retired Entrepreneur' ||
+      (!careerProgress.career.currentJob &&
+        careerProgress.career.history.some((h) => h.reasonForLeaving === 'retired')),
+    business: updatedBusiness,
+    missedLoanPaymentThisYear:
+      (financeOutflows.finance?.creditMissedPayments ?? 0) >
+      (character.finance?.creditMissedPayments ?? 0),
+    parentDiedThisYear: fatherPassedAway || motherPassedAway,
+    activeConditionCount,
+    activeAddictionCount: character.activities?.addictions?.length ?? 0,
+    hasPendingCourt: hasPendingCourtCase(character),
+    isOnProbation: isOnProbation(character),
+    hasClosePartner: Boolean(updatedPartner && updatedPartner.relationship >= 70),
+    youngChildrenCount: updatedChildren.filter((c) => c.isAlive && c.age < 12).length,
+    petCount,
+    practicedHobbyThisYear,
+  });
   const healthcareSpendable = Math.max(
     0,
     financeOutflowSpendable - financeOutflows.cashSpent - petYear.cashSpent
@@ -546,7 +610,8 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
   const externalHealthDelta =
     (yearlyChanges.health ?? 0) +
     (eduEffects.health ?? 0) +
-    housingYear.healthDelta;
+    housingYear.healthDelta +
+    stressYear.healthDelta;
   const healthcareYear = progressHealthcareForYear(
     character,
     healthcareSpendable,
@@ -574,6 +639,15 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     postExpenseSpendableCash,
   });
 
+  const closeFriendCount = agedRelationships.filter((r) => r.relationship >= 60).length;
+  const happinessEquilibriumDrift =
+    nextAge >= 22 &&
+    !incarceratedAtStart &&
+    character.stats.happiness >= 85 &&
+    (stressYear.nextStress >= 35 || (!updatedPartner && closeFriendCount < 2))
+      ? -2
+      : 0;
+
   const combinedChanges: StatEffects = {
     happiness:
       (yearlyChanges.happiness ?? 0) +
@@ -585,6 +659,8 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
       petYear.happinessDelta +
       housingYear.happinessDelta +
       financeOutflows.happinessDelta +
+      stressYear.happinessDelta +
+      happinessEquilibriumDrift +
       healthcareYear.happinessDelta +
       activitiesYear.happinessDelta +
       crimeYear.happinessDelta,
@@ -592,13 +668,22 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
       (yearlyChanges.health ?? 0) +
       (eduEffects.health ?? 0) +
       housingYear.healthDelta +
+      stressYear.healthDelta +
       healthcareYear.healthDelta +
       activitiesYear.healthDelta,
     smarts: (yearlyChanges.smarts ?? 0) + (eduEffects.smarts ?? 0),
     looks:
       (yearlyChanges.looks ?? 0) +
       (eduEffects.looks ?? 0) +
+      stressYear.looksDelta +
       activitiesYear.looksDelta,
+    ...(stressYear.stressDelta !== 0 ? { stress: stressYear.stressDelta } : {}),
+    ...(stressYear.jobPerformanceDelta !== 0 && careerProgress.career.currentJob
+      ? { jobPerformance: stressYear.jobPerformanceDelta }
+      : {}),
+    ...(stressYear.gradesDelta !== 0 && eduProgress.education.currentStage !== 'none'
+      ? { grades: stressYear.gradesDelta }
+      : {}),
     ...(activitiesYear.karmaDelta !== 0 || yearlyChanges.karma !== undefined
       ? { karma: (yearlyChanges.karma ?? 0) + activitiesYear.karmaDelta }
       : {}),
@@ -701,6 +786,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
         ...financeInflows.events,
         ...financeOutflows.events,
         ...housingYear.events,
+        ...stressYear.events,
         ...healthcareYear.events,
         ...activitiesYear.events,
         ...crimeYear.events,
@@ -715,6 +801,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     const nonHousingHealthDelta =
       (yearlyChanges.health ?? 0) +
       (eduEffects.health ?? 0) +
+      stressYear.healthDelta +
       healthcareYear.healthDelta +
       activitiesYear.healthDelta;
     const survivedWithoutHousingLoss =

@@ -1,6 +1,11 @@
 import React from 'react'
 import type { StatEffects, StatKey } from '../../types/game'
-import { EFFECT_ORDER, EXTRA_EFFECT_META, STAT_META } from '../../constants/stats'
+import {
+  EFFECT_ORDER,
+  EXTRA_EFFECT_META,
+  STAT_META,
+  isStatDeltaBeneficial,
+} from '../../constants/stats'
 
 interface StatDeltaChipsProps {
   effects: StatEffects;
@@ -23,6 +28,7 @@ export const StatDeltaChips: React.FC<StatDeltaChipsProps> = ({ effects }) => {
       {changes.map((key) => {
         const value = effects[key] as number;
         const isPositive = value > 0;
+        const isBeneficial = isStatDeltaBeneficial(key, value);
         const meta = isStatKey(key) ? STAT_META[key] : EXTRA_EFFECT_META[key];
         const valueText =
           key === 'cash' || key === 'businessTreasury'
@@ -42,7 +48,7 @@ export const StatDeltaChips: React.FC<StatDeltaChipsProps> = ({ effects }) => {
             className={`
               inline-flex items-center gap-1 px-2 py-1 rounded-xl border-2 border-slate-900
               text-[11px] font-black shadow-[1px_1.5px_0_#0f172a]
-              ${isPositive ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}
+              ${isBeneficial ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}
             `}
           >
             <span>{meta.icon}</span>

@@ -16,6 +16,7 @@ export interface CharacterStats {
   smarts: number;      // 0 - 100
   looks: number;       // 0 - 100
   karma: number;       // 0 - 100
+  stress?: number;     // 0 - 100 (0 = Calm, 100 = Burnout)
 }
 
 export type StatKey = keyof CharacterStats;

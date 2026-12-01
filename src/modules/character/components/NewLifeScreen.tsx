@@ -180,11 +180,12 @@ export const NewLifeScreen: React.FC<NewLifeScreenProps> = ({ onStartLife }) => 
       parents,
     });
 
-    // Generate balanced initial stats with slight personality variance
-    const health = 85 + Math.floor(Math.random() * 16);    // 85 - 100
-    const happiness = 80 + Math.floor(Math.random() * 21); // 80 - 100
-    const smarts = 40 + Math.floor(Math.random() * 55);    // 40 - 95
-    const looks = 40 + Math.floor(Math.random() * 55);     // 40 - 95
+    // Generate balanced initial stats with meaningful room for growth
+    const health = 65 + Math.floor(Math.random() * 28);    // 65 - 92
+    const happiness = 55 + Math.floor(Math.random() * 31); // 55 - 85
+    const smarts = 35 + Math.floor(Math.random() * 51);    // 35 - 85
+    const looks = 35 + Math.floor(Math.random() * 51);     // 35 - 85
+    const stress = 5 + Math.floor(Math.random() * 11);     // 5 - 15
     const karma = 100;                                     // pure soul at birth
 
     const newCharacter: CharacterProfile = {
@@ -208,6 +209,7 @@ export const NewLifeScreen: React.FC<NewLifeScreenProps> = ({ onStartLife }) => 
         smarts,
         looks,
         karma,
+        stress,
       },
       parents,
       siblings,
