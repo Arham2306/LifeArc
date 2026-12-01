@@ -88,6 +88,7 @@ export interface DietTemplate {
   happinessDelta: number;
   looksDelta: number;
   karmaDelta: number;
+  stressDelta?: number;
 }
 
 export interface MartialArtTemplate {
@@ -111,6 +112,7 @@ export interface MindBodyActionTemplate {
     smarts?: number;
     looks?: number;
     karma?: number;
+    stress?: number;
   };
 }
 
@@ -130,6 +132,7 @@ export interface ActivitiesYearProgress {
   happinessDelta: number;
   looksDelta: number;
   karmaDelta: number;
+  stressDelta: number;
   events: LifeEvent[];
 }
 
@@ -194,6 +197,7 @@ export interface VacationDestinationTemplate {
   healthGain: number;
   happinessGain: number;
   looksGain: number;
+  stressRelief: number;
 }
 
 export interface VacationCabinClass {
@@ -235,6 +239,7 @@ export interface RehabTierTemplate {
   recoveryChance: number;
   bonusHappiness: number;
   bonusKarma: number;
+  stressRelief: number;
 }
 
 export interface CivilAttorneyTierTemplate {

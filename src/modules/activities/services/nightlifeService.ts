@@ -88,7 +88,7 @@ export function goClubbing(
           makeActivityEvent(character, character.age, 'Electric Night Out', summary, 'social'),
         ],
       },
-      { happiness: 8, looks: 2, cash: -CLUBBING_ENTRY_FEE }
+      { happiness: 8, looks: 2, stress: -6, cash: -CLUBBING_ENTRY_FEE }
     );
     return {
       character: nextChar,
@@ -188,7 +188,7 @@ export function goClubbing(
 
     const { character: postEffects, applied } = applyEffects(
       { ...character, activities: nextActivities },
-      { health: -10, happiness: -5, cash: -CLUBBING_ENTRY_FEE }
+      { health: -10, happiness: -5, stress: 12, cash: -CLUBBING_ENTRY_FEE }
     );
 
     const summary = postEffects.isAlive

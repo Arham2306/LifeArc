@@ -112,7 +112,7 @@ export function undergoPlasticSurgery(
       ...character,
       activities: nextActivities,
     },
-    { looks: -18, health: -10, happiness: -15, cash: -cost }
+    { looks: -18, health: -10, happiness: -15, stress: 15, cash: -cost }
   );
 
   const summary = postEffects.isAlive

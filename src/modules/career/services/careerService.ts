@@ -1132,6 +1132,7 @@ export function performWorkHarder(
     smarts: randomInt(1, 2),
     happiness: -randomInt(3, 5),
     health: -1,
+    stress: 8,
   };
   const { character: updated, applied } = applyEffects(character, rawEffects);
 
@@ -1229,6 +1230,7 @@ export function performSlackOff(
     jobPerformance: -randomInt(12, 18),
     happiness: caught ? randomInt(1, 3) : randomInt(7, 12),
     health: 2,
+    stress: -8,
     ...(caught ? { karma: -4 } : {}),
   };
   const { character: updated, applied } = applyEffects(character, rawEffects);
@@ -1485,7 +1487,7 @@ export function performAskForPromotion(
 
   // Case 1: Missing mandatory degree prerequisite!
   if (check.missingDegree && nextTier) {
-    const rawEffects: StatEffects = { happiness: -3 };
+    const rawEffects: StatEffects = { happiness: -3, stress: 4 };
     const { character: updated, applied } = applyEffects(character, rawEffects);
 
     const refusalMessage = `Your manager reviewed your promotion request for ${nextTier.title}: "We would love to promote you, ${character.firstName}, but company bylaws require a ${check.missingDegreeName} for this executive tier. If you complete your ${check.missingDegreeName} in graduate school, the corner office is yours!"`;
@@ -1524,7 +1526,7 @@ export function performAskForPromotion(
 
   // Case 2: Ineligible due to tenure, performance, or reached top of ladder
   if (!check.isEligible || !nextTier) {
-    const rawEffects: StatEffects = { happiness: -4 };
+    const rawEffects: StatEffects = { happiness: -4, stress: 4 };
     const { character: updated, applied } = applyEffects(character, rawEffects);
 
     const message = `Your manager shook their head gently: "You are doing good work, but ${check.reason.toLowerCase()}. Keep your standards high and we will review this again next year."`;
@@ -1567,6 +1569,7 @@ export function performAskForPromotion(
     popularity: 6,
     karma: 4,
     jobPerformance: 6,
+    stress: 4,
   };
   const { character: updated, applied } = applyEffects(character, rawEffects);
 
@@ -1655,6 +1658,7 @@ export function performSocializeWithCoworkers(
     happiness: randomInt(6, 10),
     popularity: randomInt(4, 7),
     jobPerformance: randomInt(3, 6),
+    stress: -4,
     cash: -cost,
   };
   const { character: updated, applied } = applyEffects(character, rawEffects);
@@ -1779,6 +1783,7 @@ export function performRetire(
 
   const rawEffects: StatEffects = {
     happiness: 14,
+    stress: -15,
     cash: pensionBonus,
   };
   const { character: updated, applied } = applyEffects(character, rawEffects);

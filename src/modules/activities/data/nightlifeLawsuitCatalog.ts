@@ -54,6 +54,7 @@ export const REHAB_TIERS: readonly RehabTierTemplate[] = [
     recoveryChance: 0.42,
     bonusHappiness: 0,
     bonusKarma: 2,
+    stressRelief: 10,
   },
   {
     id: 'standard',
@@ -63,6 +64,7 @@ export const REHAB_TIERS: readonly RehabTierTemplate[] = [
     recoveryChance: 0.74,
     bonusHappiness: 0,
     bonusKarma: 0,
+    stressRelief: 15,
   },
   {
     id: 'luxury',
@@ -72,6 +74,7 @@ export const REHAB_TIERS: readonly RehabTierTemplate[] = [
     recoveryChance: 0.94,
     bonusHappiness: 8,
     bonusKarma: 0,
+    stressRelief: 20,
   },
 ] as const;
 

@@ -27,6 +27,7 @@ const START_ATTACHMENT = 20;
 const FEED_HEALTH = 8;
 const FEED_ATTACHMENT = 2;
 const PLAY_HAPPINESS = 2;
+const PLAY_STRESS_RELIEF = -4;
 const VET_HEALTH = 80;
 const VET_ATTACHMENT = 2;
 const REHOME_HAPPINESS = -6;
@@ -327,7 +328,7 @@ export function playWithPet(character: CharacterProfile, petId: string): PetResu
   if (!animals) return fail(character, 'That pet is not in your home.');
   return {
     ok: true,
-    character: commit(character, animals, { happiness: PLAY_HAPPINESS }),
+    character: commit(character, animals, { happiness: PLAY_HAPPINESS, stress: PLAY_STRESS_RELIEF }),
   };
 }
 

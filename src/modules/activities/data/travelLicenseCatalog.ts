@@ -168,6 +168,7 @@ export const VACATION_DESTINATIONS: readonly VacationDestinationTemplate[] = [
     healthGain: 2,
     happinessGain: 7,
     looksGain: 0,
+    stressRelief: 15,
   },
   {
     id: 'tropical_resort',
@@ -177,6 +178,7 @@ export const VACATION_DESTINATIONS: readonly VacationDestinationTemplate[] = [
     healthGain: 4,
     happinessGain: 12,
     looksGain: 2,
+    stressRelief: 20,
   },
   {
     id: 'european_capitals',
@@ -186,6 +188,7 @@ export const VACATION_DESTINATIONS: readonly VacationDestinationTemplate[] = [
     healthGain: 3,
     happinessGain: 16,
     looksGain: 2,
+    stressRelief: 22,
   },
   {
     id: 'private_island',
@@ -195,6 +198,7 @@ export const VACATION_DESTINATIONS: readonly VacationDestinationTemplate[] = [
     healthGain: 6,
     happinessGain: 22,
     looksGain: 3,
+    stressRelief: 28,
   },
 ] as const;
 

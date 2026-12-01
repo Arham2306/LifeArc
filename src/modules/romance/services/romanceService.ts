@@ -225,6 +225,7 @@ export class RomanceService {
         relationshipDelta,
         romanceDelta,
         happinessDelta,
+        stressDelta: isDrama ? 8 : -6,
         cashDelta: -venue.cost,
       },
     };
@@ -256,6 +257,7 @@ export class RomanceService {
         relationshipDelta,
         romanceDelta,
         happinessDelta: 6,
+        stressDelta: -4,
       },
     };
   }
@@ -653,10 +655,16 @@ export class RomanceService {
   executeBreakup(
     _character: CharacterProfile,
     target: PersonProfile,
-    options: { relationshipDelta?: number; happinessDelta?: number; message?: string } = {}
+    options: {
+      relationshipDelta?: number;
+      happinessDelta?: number;
+      stressDelta?: number;
+      message?: string;
+    } = {}
   ): { updatedTarget: PersonProfile; result: RomanceActionResult } {
     const relationshipDelta = options.relationshipDelta ?? -30;
     const happinessDelta = options.happinessDelta ?? -25;
+    const stressDelta = options.stressDelta ?? 18;
     const updatedTarget: PersonProfile = {
       ...target,
       role: 'Ex-Partner',
@@ -676,6 +684,7 @@ export class RomanceService {
         relationshipDelta,
         romanceDelta: -100,
         happinessDelta,
+        stressDelta,
         newRomanticStage: 'ex',
       },
     };

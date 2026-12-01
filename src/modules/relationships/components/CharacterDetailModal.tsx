@@ -242,6 +242,14 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
       stats: {
         ...character.stats,
         happiness: Math.min(100, Math.max(0, character.stats.happiness + (result.happinessDelta ?? 0))),
+        ...(result.stressDelta !== undefined
+          ? {
+              stress: Math.min(
+                100,
+                Math.max(0, (character.stats.stress ?? 0) + result.stressDelta),
+              ),
+            }
+          : {}),
       },
     });
     onUpdateCharacter(updatedChar);
@@ -252,7 +260,11 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
       headline: result.success ? 'Romantic Date Success! 🥂' : 'Date Drama! 💥',
       narrative: result.message,
       relationshipDelta: result.relationshipDelta,
-      statEffects: { happiness: result.happinessDelta, cash: result.cashDelta },
+      statEffects: {
+        happiness: result.happinessDelta,
+        ...(result.stressDelta !== undefined ? { stress: result.stressDelta } : {}),
+        cash: result.cashDelta,
+      },
     });
   };
 

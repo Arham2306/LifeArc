@@ -47,10 +47,11 @@ export const DIET_CATALOG: readonly DietTemplate[] = [
     name: 'Mediterranean',
     description: 'Olive oil, fresh produce, and whole grains that steadily support longevity.',
     annualCost: 450,
-    healthDelta: 4,
+    healthDelta: 3,
     happinessDelta: 1,
     looksDelta: 0,
     karmaDelta: 0,
+    stressDelta: -3,
   },
   {
     id: 'high_protein',
@@ -136,7 +137,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 8,
     baseCost: 0,
     annualLimit: 1,
-    effects: { health: 4, happiness: 2 },
+    effects: { health: 3, happiness: 1, stress: -6 },
   },
   {
     id: 'meditate',
@@ -146,7 +147,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 8,
     baseCost: 0,
     annualLimit: 1,
-    effects: { happiness: 4, karma: 2 },
+    effects: { happiness: 2, karma: 2, stress: -10 },
   },
   {
     id: 'public_library',
@@ -166,7 +167,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 12,
     baseCost: 50,
     annualLimit: 2,
-    effects: { health: 6, looks: 3, happiness: 2 },
+    effects: { health: 6, looks: 3, happiness: 2, stress: -5 },
   },
   {
     id: 'salon_haircut',
@@ -186,7 +187,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 14,
     baseCost: 180,
     annualLimit: 1,
-    effects: { happiness: 6, health: 3, looks: 2 },
+    effects: { happiness: 4, health: 2, looks: 2, stress: -14 },
   },
   {
     id: 'therapy_session',
@@ -194,9 +195,9 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     description: 'Structured counseling to work through emotional weight and stress.',
     category: 'Mind',
     minAge: 14,
-    baseCost: 200,
+    baseCost: 150,
     annualLimit: 1,
-    effects: { happiness: 12 },
+    effects: { happiness: 4, stress: -18 },
   },
 ] as const;
 

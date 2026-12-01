@@ -530,6 +530,7 @@ export function progressActivitiesForYear(
       happinessDelta: 0,
       looksDelta: 0,
       karmaDelta: 0,
+      stressDelta: 0,
       events: [],
     };
   }
@@ -543,6 +544,7 @@ export function progressActivitiesForYear(
       happinessDelta: 0,
       looksDelta: 0,
       karmaDelta: 0,
+      stressDelta: 0,
       events: [],
     };
   }
@@ -569,6 +571,7 @@ export function progressActivitiesForYear(
       happinessDelta: 0,
       looksDelta: 0,
       karmaDelta: 0,
+      stressDelta: 0,
       events: prisonClaimSweep.events,
     };
   }
@@ -579,6 +582,7 @@ export function progressActivitiesForYear(
   let happinessDelta = 0;
   let looksDelta = 0;
   let karmaDelta = 0;
+  let stressDelta = 0;
   const events: LifeEvent[] = [];
 
   // 1. Annual Diet charge & stat deltas
@@ -608,6 +612,7 @@ export function progressActivitiesForYear(
       happinessDelta += dietTemplate.happinessDelta;
       looksDelta += dietTemplate.looksDelta;
       karmaDelta += dietTemplate.karmaDelta;
+      stressDelta += dietTemplate.stressDelta ?? 0;
     }
   }
 
@@ -666,6 +671,7 @@ export function progressActivitiesForYear(
     happinessDelta,
     looksDelta,
     karmaDelta,
+    stressDelta,
     events,
   };
 }

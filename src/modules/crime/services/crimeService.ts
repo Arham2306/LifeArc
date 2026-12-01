@@ -219,6 +219,7 @@ function applyImprisonmentPartnerConsequence(
         const divorced = divorceService.executeDivorce(character, penalizedPartner, 'standard', {
           skipFeesAndAssetSplit: true,
           happinessDelta: 0,
+          stressDelta: 0,
           relationshipDelta: 0,
           timelineTitle: 'Marriage Ended Upon Imprisonment',
           timelineMessage: `Your prison sentence strained your marriage past the breaking point, and ${partnerName} filed for divorce.`,
@@ -252,6 +253,7 @@ function applyImprisonmentPartnerConsequence(
       const breakup = romanceService.executeBreakup(character, penalizedPartner, {
         relationshipDelta: 0,
         happinessDelta: 0,
+        stressDelta: 0,
         message: `${partnerName} ended your relationship after you were sentenced to prison.`,
       });
       const existingEx = character.exPartners || [];
@@ -337,6 +339,7 @@ function applyImprisonmentPartnerConsequence(
     const divorced = divorceService.executeDivorce(character, partner, 'standard', {
       skipFeesAndAssetSplit: true,
       happinessDelta: 0,
+      stressDelta: 0,
       relationshipDelta: -45,
       timelineTitle: 'Marriage Ended Upon Imprisonment',
       timelineMessage: `Following your prison sentence, ${partnerName} divorced you and severed marital ties.`,
@@ -370,6 +373,7 @@ function applyImprisonmentPartnerConsequence(
   const breakup = romanceService.executeBreakup(character, partner, {
     relationshipDelta: -45,
     happinessDelta: 0,
+    stressDelta: 0,
     message: `Following your prison sentence, ${partnerName} ended the relationship.`,
   });
   const existingEx = character.exPartners || [];
@@ -1201,7 +1205,7 @@ export function attemptCrime(character: CharacterProfile, crimeId: CrimeId): Cri
         },
         timeline: [...relUpdated.timeline, arrestEvent],
       },
-      { ...statEffects, ...parentEffects },
+      { ...statEffects, ...parentEffects, stress: 15 },
     );
 
     const careerArrest = applyCareerCrimeConsequence(affected, pendingCase, 'arrest', exposure);
@@ -1811,6 +1815,9 @@ export function applyCourtOutcome(
   }
   if (physicalMood.healthDelta !== 0) {
     extraStatEffects.health = physicalMood.healthDelta;
+  }
+  if (outcome === 'imprisoned' || outcome === 'probation' || outcome === 'fined') {
+    extraStatEffects.stress = 15;
   }
 
   // Integrate Phase 2 Career consequences cleanly (idempotent per caseId).

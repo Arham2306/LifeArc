@@ -20,6 +20,7 @@ import { ActionOutcomeModal } from '../../../components/ui/ActionOutcomeModal';
 import { Badge } from '../../../components/ui/Badge';
 import { CartoonButton } from '../../../components/ui/CartoonButton';
 import { Modal } from '../../../components/ui/Modal';
+import { isStatDeltaBeneficial } from '../../../constants/stats';
 import type { CharacterProfile, StatEffects } from '../../../types/game';
 import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import {
@@ -134,13 +135,45 @@ function formatStatBadges(effects: {
   smarts?: number;
   looks?: number;
   karma?: number;
+  stress?: number;
 }): Array<{ label: string; positive: boolean }> {
   const chips: Array<{ label: string; positive: boolean }> = [];
-  if (effects.health) chips.push({ label: `${effects.health > 0 ? '+' : ''}${effects.health} Health`, positive: effects.health > 0 });
-  if (effects.happiness) chips.push({ label: `${effects.happiness > 0 ? '+' : ''}${effects.happiness} Happy`, positive: effects.happiness > 0 });
-  if (effects.smarts) chips.push({ label: `${effects.smarts > 0 ? '+' : ''}${effects.smarts} Smarts`, positive: effects.smarts > 0 });
-  if (effects.looks) chips.push({ label: `${effects.looks > 0 ? '+' : ''}${effects.looks} Looks`, positive: effects.looks > 0 });
-  if (effects.karma) chips.push({ label: `${effects.karma > 0 ? '+' : ''}${effects.karma} Karma`, positive: effects.karma > 0 });
+  if (effects.health) {
+    chips.push({
+      label: `${effects.health > 0 ? '+' : ''}${effects.health} Health`,
+      positive: isStatDeltaBeneficial('health', effects.health),
+    });
+  }
+  if (effects.happiness) {
+    chips.push({
+      label: `${effects.happiness > 0 ? '+' : ''}${effects.happiness} Happy`,
+      positive: isStatDeltaBeneficial('happiness', effects.happiness),
+    });
+  }
+  if (effects.smarts) {
+    chips.push({
+      label: `${effects.smarts > 0 ? '+' : ''}${effects.smarts} Smarts`,
+      positive: isStatDeltaBeneficial('smarts', effects.smarts),
+    });
+  }
+  if (effects.looks) {
+    chips.push({
+      label: `${effects.looks > 0 ? '+' : ''}${effects.looks} Looks`,
+      positive: isStatDeltaBeneficial('looks', effects.looks),
+    });
+  }
+  if (effects.karma) {
+    chips.push({
+      label: `${effects.karma > 0 ? '+' : ''}${effects.karma} Karma`,
+      positive: isStatDeltaBeneficial('karma', effects.karma),
+    });
+  }
+  if (effects.stress) {
+    chips.push({
+      label: `${effects.stress > 0 ? '+' : ''}${effects.stress} Stress`,
+      positive: isStatDeltaBeneficial('stress', effects.stress),
+    });
+  }
   return chips;
 }
 
@@ -826,6 +859,7 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                         happiness: diet.happinessDelta,
                         looks: diet.looksDelta,
                         karma: diet.karmaDelta,
+                        stress: diet.stressDelta,
                       });
 
                       return (
@@ -1139,6 +1173,7 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                       health: dest.healthGain,
                       happiness: dest.happinessGain,
                       looks: dest.looksGain,
+                      stress: -dest.stressRelief,
                     });
 
                     return (

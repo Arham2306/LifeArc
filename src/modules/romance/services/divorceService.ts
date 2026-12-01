@@ -5,6 +5,7 @@ import type { DivorceSettlement } from '../types';
 export interface DivorceExecutionOptions {
   skipFeesAndAssetSplit?: boolean;
   happinessDelta?: number;
+  stressDelta?: number;
   relationshipDelta?: number;
   timelineTitle?: string;
   timelineMessage?: string;
@@ -65,6 +66,7 @@ export class DivorceService {
 
     const relationshipDelta = options.relationshipDelta ?? -45;
     const happinessDelta = options.happinessDelta ?? -30;
+    const stressDelta = options.stressDelta ?? 18;
 
     const updatedSpouse: PersonProfile = {
       ...spouse,
@@ -93,6 +95,14 @@ export class DivorceService {
       stats: {
         ...character.stats,
         happiness: Math.max(0, Math.min(100, character.stats.happiness + happinessDelta)),
+        ...(stressDelta !== 0
+          ? {
+              stress: Math.max(
+                0,
+                Math.min(100, (character.stats.stress ?? 0) + stressDelta),
+              ),
+            }
+          : {}),
       },
       timeline: [
         ...character.timeline,

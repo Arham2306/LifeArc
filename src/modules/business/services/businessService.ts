@@ -34,6 +34,16 @@ export const APPOINT_MANAGER_TREASURY_COST = 12000;
 
 const clamp = (val: number, min = 0, max = 100) => Math.min(max, Math.max(min, Math.round(val)));
 
+function withStressDelta(character: CharacterProfile, delta: number): CharacterProfile {
+  return {
+    ...character,
+    stats: {
+      ...character.stats,
+      stress: clamp((character.stats.stress ?? 0) + delta),
+    },
+  };
+}
+
 // Sector valuation multiples on annual gross revenue
 const SECTOR_VALUATION_MULTIPLES: Record<BusinessSector, number> = {
   food_hospitality: 1.2,
@@ -918,13 +928,18 @@ export function exitBusiness(
     return {
       payoutAmount,
       message,
-      character: stampPlayerNetWorth({
-        ...character,
-        cash: character.cash + payoutAmount,
-        occupation: 'Retired Entrepreneur',
-        business: null,
-        timeline: [...character.timeline, exitEvent],
-      }),
+      character: stampPlayerNetWorth(
+        withStressDelta(
+          {
+            ...character,
+            cash: character.cash + payoutAmount,
+            occupation: 'Retired Entrepreneur',
+            business: null,
+            timeline: [...character.timeline, exitEvent],
+          },
+          -20
+        )
+      ),
     };
   }
 
@@ -960,13 +975,18 @@ export function exitBusiness(
     return {
       payoutAmount,
       message,
-      character: stampPlayerNetWorth({
-        ...character,
-        cash: character.cash + payoutAmount,
-        occupation: `Public CEO & Founder (${business.name})`,
-        business: updatedBusiness,
-        timeline: [...character.timeline, ipoEvent],
-      }),
+      character: stampPlayerNetWorth(
+        withStressDelta(
+          {
+            ...character,
+            cash: character.cash + payoutAmount,
+            occupation: `Public CEO & Founder (${business.name})`,
+            business: updatedBusiness,
+            timeline: [...character.timeline, ipoEvent],
+          },
+          -20
+        )
+      ),
     };
   }
 
@@ -1215,7 +1235,7 @@ export function executeBusinessAction(
     };
     return {
       business: updatedBiz,
-      character: { ...character, business: updatedBiz },
+      character: withStressDelta({ ...character, business: updatedBiz }, 8),
       success: true,
       message: `Downsized ${count} employee(s). Headcount reduced to ${updatedBiz.employeeCount}. Team morale temporarily dipped.`,
     };
@@ -1249,7 +1269,7 @@ export function executeBusinessAction(
     };
     return {
       business: updatedBiz,
-      character: { ...character, business: updatedBiz },
+      character: withStressDelta({ ...character, business: updatedBiz }, -6),
       success: true,
       message: `Hosted an unforgettable team retreat! Employees bonded and morale surged to ${updatedBiz.morale}%.`,
     };
@@ -1458,7 +1478,7 @@ export function executeBusinessAction(
     };
     return {
       business: updatedBiz,
-      character: { ...character, business: updatedBiz },
+      character: withStressDelta({ ...character, business: updatedBiz }, 10),
       success: true,
       message: `Grand opening! Location #${newLocs} of ${business.name} launched for $${req.cost.toLocaleString()} (+40% Revenue, +${addedStaff} staff, -4% Morale, -3% Quality).`,
     };

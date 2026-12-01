@@ -648,6 +648,11 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
       ? -2
       : 0;
 
+  const totalAnnualStressDelta =
+    stressYear.stressDelta +
+    (activitiesYear.stressDelta ?? 0) +
+    (eduEffects.stress ?? 0);
+
   const combinedChanges: StatEffects = {
     happiness:
       (yearlyChanges.happiness ?? 0) +
@@ -677,7 +682,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
       (eduEffects.looks ?? 0) +
       stressYear.looksDelta +
       activitiesYear.looksDelta,
-    ...(stressYear.stressDelta !== 0 ? { stress: stressYear.stressDelta } : {}),
+    ...(totalAnnualStressDelta !== 0 ? { stress: totalAnnualStressDelta } : {}),
     ...(stressYear.jobPerformanceDelta !== 0 && careerProgress.career.currentJob
       ? { jobPerformance: stressYear.jobPerformanceDelta }
       : {}),

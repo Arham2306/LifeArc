@@ -83,6 +83,7 @@ export function attendRehab(
   const effects: StatEffects = {
     ...(recovered ? { health: 6 } : {}),
     happiness: (recovered ? 6 : 0) + tier.bonusHappiness,
+    stress: -tier.stressRelief,
     ...(tier.bonusKarma !== 0 ? { karma: tier.bonusKarma } : {}),
     ...(tier.fee > 0 ? { cash: -tier.fee } : {}),
   };

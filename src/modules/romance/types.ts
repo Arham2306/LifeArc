@@ -101,6 +101,7 @@ export interface RomanceActionResult {
   relationshipDelta: number;
   romanceDelta: number;
   happinessDelta?: number;
+  stressDelta?: number;
   cashDelta?: number;
   newRomanticStage?: RomanticStage;
   conceptionOccurred?: boolean;

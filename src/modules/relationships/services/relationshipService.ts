@@ -217,6 +217,7 @@ export function executeSocialAction(
         : pickRandom(hangoutOptions);
       relationshipDelta = randomInt(8, 15);
       statChanges.happiness = randomInt(4, 9);
+      statChanges.stress = -4;
       headline = option.title;
       narrative = `You spent quality time with ${target.name} and ${option.activityNarrative}`;
       break;
@@ -230,6 +231,7 @@ export function executeSocialAction(
       if (isPositive) {
         relationshipDelta = randomInt(6, 12);
         statChanges.happiness = randomInt(3, 7);
+        statChanges.stress = -3;
         headline = option.title;
         narrative = `You had an engaging conversation with ${target.name}, ${option.positiveLine}`;
       } else {
@@ -398,6 +400,7 @@ export function executeSocialAction(
       cashDelta = -outing.price;
       statChanges.cash = -outing.price;
       statChanges.happiness = scene.happinessDelta;
+      statChanges.stress = -6;
       success = true;
       break;
     }

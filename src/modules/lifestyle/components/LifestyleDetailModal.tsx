@@ -6,7 +6,7 @@ import type { StatEffects } from '../../../types/game';
 import { HOBBY_SHOWCASE_META } from '../data/activityOutcomes';
 import {
   HOBBY_LABELS,
-  formatStatEffectBadges,
+  formatStatEffectBadgeItems,
   resaleValue,
   type ShowcaseEligibility,
 } from '../services/lifestyleService';
@@ -86,8 +86,8 @@ export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
   const hobbyMeta = listing.hobby ? HOBBY_LABELS[listing.hobby] : null;
   const showcaseMeta = listing.hobby ? HOBBY_SHOWCASE_META[listing.hobby] : null;
   const activityLabel = hobbyMeta ? hobbyMeta.shortVerb : 'Read';
-  const statBadges = formatStatEffectBadges(practiceEffects);
-  const bookStatBadges = formatStatEffectBadges(
+  const statBadges = formatStatEffectBadgeItems(practiceEffects);
+  const bookStatBadges = formatStatEffectBadgeItems(
     listing.kind === 'consumable' ? listing.bookBonus : null,
   );
   const pairedHobby = listing.bookBonus?.pairsWithHobby ?? null;
@@ -218,16 +218,20 @@ export const LifestyleDetailModal: React.FC<LifestyleDetailModalProps> = ({
 
       {statBadges.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          {statBadges.map((label) => (
-            <Badge key={label} variant="sky" size="xs">{label} / session</Badge>
+          {statBadges.map((badge) => (
+            <Badge key={badge.label} variant={badge.positive ? 'sky' : 'rose'} size="xs">
+              {badge.label} / session
+            </Badge>
           ))}
         </div>
       ) : null}
 
       {listing.kind === 'consumable' && (bookStatBadges.length > 0 || pairedHobby) ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          {bookStatBadges.map((label) => (
-            <Badge key={label} variant="emerald" size="xs">{label}</Badge>
+          {bookStatBadges.map((badge) => (
+            <Badge key={badge.label} variant={badge.positive ? 'emerald' : 'rose'} size="xs">
+              {badge.label}
+            </Badge>
           ))}
           {pairedHobby ? (
             <Badge variant="amber" size="xs">

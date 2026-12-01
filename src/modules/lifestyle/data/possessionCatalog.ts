@@ -87,9 +87,9 @@ export const POSSESSION_CATALOG: readonly PossessionListing[] = [
     hobby: null,
     tier: null,
     replaces: null,
-    purpose: 'Read once. +2 Happiness alongside your yearly Smarts study.',
+    purpose: 'Read once. +2 Happiness and -6 Stress alongside your yearly Smarts study.',
     description: 'Essays on steady habits, patient work, and ignoring noisy shortcuts.',
-    bookBonus: { happiness: 2 },
+    bookBonus: { happiness: 2, stress: -6 },
   },
   {
     id: 'book_stoic_walk',
@@ -100,9 +100,9 @@ export const POSSESSION_CATALOG: readonly PossessionListing[] = [
     hobby: null,
     tier: null,
     replaces: null,
-    purpose: 'Read once. +2 Happiness, +2 Karma alongside your yearly Smarts study.',
+    purpose: 'Read once. +2 Happiness, +2 Karma, and -6 Stress alongside your yearly Smarts study.',
     description: 'A pocket companion of evening reflections on composure and kindness.',
-    bookBonus: { happiness: 2, karma: 2 },
+    bookBonus: { happiness: 2, karma: 2, stress: -6 },
   },
   {
     id: 'computer_home',

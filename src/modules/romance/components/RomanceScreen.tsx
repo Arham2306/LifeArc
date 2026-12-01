@@ -61,6 +61,7 @@ export interface RomanceReactionDeltas {
   romanceDelta?: number;
   relationshipDelta?: number;
   happinessDelta?: number;
+  stressDelta?: number;
   cashDelta?: number;
   isConception?: boolean;
   customBadge?: string;
@@ -802,6 +803,14 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
       stats: {
         ...character.stats,
         happiness: Math.min(100, Math.max(0, character.stats.happiness + (result.happinessDelta ?? 0))),
+        ...(result.stressDelta !== undefined
+          ? {
+              stress: Math.min(
+                100,
+                Math.max(0, (character.stats.stress ?? 0) + result.stressDelta),
+              ),
+            }
+          : {}),
       },
     });
 
@@ -818,6 +827,7 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
         romanceDelta: result.romanceDelta,
         relationshipDelta: result.relationshipDelta,
         happinessDelta: result.happinessDelta,
+        stressDelta: result.stressDelta,
         cashDelta: result.cashDelta,
       },
       actionKey: 'romance_date',
@@ -844,6 +854,14 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
       stats: {
         ...character.stats,
         happiness: Math.min(100, character.stats.happiness + (result.happinessDelta ?? 0)),
+        ...(result.stressDelta !== undefined
+          ? {
+              stress: Math.min(
+                100,
+                Math.max(0, (character.stats.stress ?? 0) + result.stressDelta),
+              ),
+            }
+          : {}),
       },
     };
 
@@ -860,6 +878,7 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
         romanceDelta: result.romanceDelta,
         relationshipDelta: result.relationshipDelta,
         happinessDelta: result.happinessDelta,
+        stressDelta: result.stressDelta,
       },
       actionKey: 'romance_talk',
       targetId: currentTarget.id,
@@ -1119,6 +1138,14 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
       stats: {
         ...character.stats,
         happiness: Math.max(0, character.stats.happiness + (result.happinessDelta ?? 0)),
+        ...(result.stressDelta !== undefined
+          ? {
+              stress: Math.min(
+                100,
+                Math.max(0, (character.stats.stress ?? 0) + result.stressDelta),
+              ),
+            }
+          : {}),
       },
     };
 
@@ -1130,6 +1157,7 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
       message: result.message,
       deltas: {
         happinessDelta: result.happinessDelta,
+        stressDelta: result.stressDelta,
       },
     });
   };
@@ -1148,6 +1176,7 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
       avatarEmoji: partner.avatarEmoji,
       message: settlement.summaryMessage,
       deltas: {
+        stressDelta: 18,
         cashDelta: settlement.partnerShareCash > 0 ? -settlement.partnerShareCash : 0,
       },
     });
@@ -2178,8 +2207,15 @@ export const RomanceScreen: React.FC<RomanceScreenProps> = ({
           avatarEmoji={reactionModal.avatarEmoji}
           message={reactionModal.message}
           statEffects={
-            reactionModal.deltas?.happinessDelta
-              ? { happiness: reactionModal.deltas.happinessDelta }
+            reactionModal.deltas?.happinessDelta || reactionModal.deltas?.stressDelta
+              ? {
+                  ...(reactionModal.deltas.happinessDelta
+                    ? { happiness: reactionModal.deltas.happinessDelta }
+                    : {}),
+                  ...(reactionModal.deltas.stressDelta
+                    ? { stress: reactionModal.deltas.stressDelta }
+                    : {}),
+                }
               : undefined
           }
           customDeltas={[

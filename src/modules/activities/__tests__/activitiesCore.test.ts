@@ -128,12 +128,21 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
     'Custom diet must be locked before Age 12'
   );
 
-  const kidAge8 = makeCharacter({ age: 8, cash: 0, bankBalance: 0, netWorth: 0 });
+  const kidAge8 = makeCharacter({
+    age: 8,
+    cash: 0,
+    bankBalance: 0,
+    netWorth: 0,
+    stats: { health: 60, happiness: 60, smarts: 60, looks: 60, karma: 60, stress: 20 },
+  });
   const walkRes = performMindBodyAction(kidAge8, 'walk_jog');
   assert(walkRes.succeeded && walkRes.costPaid === 0, 'Walk/Jog unlocks at Age 8 at $0');
   assert(
-    walkRes.character.stats.health === 64 && walkRes.character.stats.happiness === 62,
-    'Walk/Jog awards +4 Health and +2 Happiness'
+    walkRes.character.stats.health === 63 &&
+      walkRes.character.stats.happiness === 61 &&
+      walkRes.character.stats.stress === 14 &&
+      walkRes.appliedEffects?.stress === -6,
+    'Walk/Jog awards +3 Health, +1 Happiness, and -6 Stress'
   );
   assert(
     !performMindBodyAction(walkRes.character, 'walk_jog').succeeded,
@@ -190,15 +199,23 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
   const salonFail = performMindBodyAction(brokeAdult, 'salon_haircut');
   assert(!salonFail.succeeded, 'Salon ($60) rejects when wallet cash is $40');
 
-  const therapyAdult = makeCharacter({ age: 25, cash: 300, bankBalance: 5000, netWorth: 5300 });
+  const therapyAdult = makeCharacter({
+    age: 25,
+    cash: 300,
+    bankBalance: 5000,
+    netWorth: 5300,
+    stats: { health: 60, happiness: 60, smarts: 60, looks: 60, karma: 60, stress: 40 },
+  });
   const therapyRes = performMindBodyAction(therapyAdult, 'therapy_session');
   assert(
     therapyRes.succeeded &&
-      therapyRes.costPaid === 200 &&
-      therapyRes.character.cash === 100 &&
+      therapyRes.costPaid === 150 &&
+      therapyRes.character.cash === 150 &&
       therapyRes.character.bankBalance === 5000 &&
-      therapyRes.character.stats.happiness === 72,
-    'Therapy deducts $200 from wallet cash only and grants +12 Happiness'
+      therapyRes.character.stats.happiness === 64 &&
+      therapyRes.character.stats.stress === 22 &&
+      therapyRes.appliedEffects?.stress === -18,
+    'Therapy deducts $150 from wallet cash only and grants +4 Happiness and -18 Stress'
   );
 }
 
@@ -340,9 +357,10 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
   });
   assert(
     directCheck.cashSpent === 450 &&
-      directCheck.healthDelta === 4 &&
-      directCheck.happinessDelta === 1,
-    'progressActivitiesForYear charges $450 and applies +4 Health / +1 Happiness for Mediterranean diet'
+      directCheck.healthDelta === 3 &&
+      directCheck.happinessDelta === 1 &&
+      directCheck.stressDelta === -3,
+    'progressActivitiesForYear charges $450 and applies +3 Health / +1 Happiness / -3 Stress for Mediterranean diet'
   );
   const alreadyProgressed = {
     ...activeChar,
@@ -639,7 +657,7 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
   const survivedHeart = ageUpCharacter(medDietHeartSurvivor);
   assert(
     survivedHeart.isAlive && survivedHeart.causeOfDeath === undefined,
-    'Living character saved by Mediterranean diet (+4 Health) never receives a stale causeOfDeath'
+    'Living character saved by Mediterranean diet (+3 Health) never receives a stale causeOfDeath'
   );
 }
 

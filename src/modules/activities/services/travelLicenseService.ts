@@ -386,6 +386,7 @@ export function takeVacation(
       health: dest.healthGain,
       happiness: dest.happinessGain + cabin.bonusHappiness,
       looks: dest.looksGain,
+      stress: -dest.stressRelief,
       cash: -cost,
     }
   );

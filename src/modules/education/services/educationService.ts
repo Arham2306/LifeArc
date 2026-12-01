@@ -315,6 +315,7 @@ function driftPopularity(currentPopularity: number, looks: number, happiness: nu
 }
 
 function mergeStatEffects(a: StatEffects, b: StatEffects): StatEffects {
+  const stressSum = (a.stress ?? 0) + (b.stress ?? 0);
   return {
     health: (a.health ?? 0) + (b.health ?? 0),
     happiness: (a.happiness ?? 0) + (b.happiness ?? 0),
@@ -324,6 +325,7 @@ function mergeStatEffects(a: StatEffects, b: StatEffects): StatEffects {
     parents: (a.parents ?? 0) + (b.parents ?? 0),
     grades: (a.grades ?? 0) + (b.grades ?? 0),
     popularity: (a.popularity ?? 0) + (b.popularity ?? 0),
+    ...(stressSum !== 0 ? { stress: stressSum } : {}),
   };
 }
 
@@ -774,7 +776,7 @@ export function progressEducationForYear(
           category: 'education',
           icon: '⚠️',
         });
-        combinedEffects = mergeStatEffects(combinedEffects, { happiness: -6 });
+        combinedEffects = mergeStatEffects(combinedEffects, { happiness: -6, stress: 12 });
       }
     } else {
       nextProbationYears = 0;
@@ -842,7 +844,7 @@ export function progressEducationForYear(
         category: 'education',
         icon: '📉',
       });
-      combinedEffects = mergeStatEffects(combinedEffects, { happiness: -10 });
+      combinedEffects = mergeStatEffects(combinedEffects, { happiness: -10, stress: 18 });
 
       return {
         education: {
@@ -987,7 +989,7 @@ export function progressEducationForYear(
           category: 'education',
           icon: '⚠️',
         });
-        combinedEffects = mergeStatEffects(combinedEffects, { happiness: -6 });
+        combinedEffects = mergeStatEffects(combinedEffects, { happiness: -6, stress: 12 });
       }
     } else {
       nextProbationYears = 0;
@@ -1054,7 +1056,7 @@ export function progressEducationForYear(
         category: 'education',
         icon: '📉',
       });
-      combinedEffects = mergeStatEffects(combinedEffects, { happiness: -10 });
+      combinedEffects = mergeStatEffects(combinedEffects, { happiness: -10, stress: 18 });
 
       return {
         education: {
@@ -1427,6 +1429,7 @@ export function performStudyHarder(character: CharacterProfile): StudentActionRe
     grades: randomInt(6, 10),
     smarts: randomInt(1, 2),
     happiness: -randomInt(4, 6),
+    stress: 6,
   };
 
   const narratives: Record<ActiveSchoolStage | 'university', string[]> = {
@@ -1697,6 +1700,7 @@ export function performDropOut(character: CharacterProfile): StudentActionResult
   const rawEffects: StatEffects = {
     parents: isUniversity ? -randomInt(12, 22) : -randomInt(28, 40),
     happiness: -randomInt(4, 10),
+    stress: -10,
   };
 
   const { character: updated, applied } = applyEffects(character, rawEffects);
@@ -3172,6 +3176,7 @@ export function takeAcademicPrepCourse(character: CharacterProfile): AcademicPre
     cash: -ACADEMIC_PREP_COST,
     smarts: 3,
     happiness: 2,
+    stress: 6,
   });
 
   const message = `You completed an Academic Prep Course for $${ACADEMIC_PREP_COST.toLocaleString()}, raising your academic standing from ${prevGrades}% to ${nextGrades}% (+${actualGain}% GPA).`;

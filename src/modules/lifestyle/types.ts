@@ -20,6 +20,7 @@ export interface BookBonus {
   happiness?: number;
   health?: number;
   karma?: number;
+  stress?: number;
   pairsWithHobby?: HobbyId;
 }
 

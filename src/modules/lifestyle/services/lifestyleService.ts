@@ -1,3 +1,4 @@
+import { isStatDeltaBeneficial } from '../../../constants/stats';
 import type { CharacterProfile, LifeEvent, StatEffects } from '../../../types/game';
 import { stampPlayerNetWorth } from '../../assets/services/assetService';
 import type { CareerField } from '../../career/types';
@@ -190,7 +191,8 @@ function commit(
     Boolean(statDelta.health) ||
     Boolean(statDelta.happiness) ||
     Boolean(statDelta.smarts) ||
-    Boolean(statDelta.karma);
+    Boolean(statDelta.karma) ||
+    Boolean(statDelta.stress);
   const paid = cashDelta !== 0 || hasStats
     ? applyEffects(character, {
         ...(cashDelta !== 0 ? { cash: cashDelta } : {}),
@@ -198,6 +200,7 @@ function commit(
         ...(statDelta.happiness ? { happiness: statDelta.happiness } : {}),
         ...(statDelta.smarts ? { smarts: statDelta.smarts } : {}),
         ...(statDelta.karma ? { karma: statDelta.karma } : {}),
+        ...(statDelta.stress ? { stress: statDelta.stress } : {}),
       }).character
     : character;
   return stampPlayerNetWorth({
@@ -249,35 +252,71 @@ export function getHobbyPracticeEffects(
   level: number,
 ): StatEffects {
   const upgraded = tier === 'upgrade';
+  const stress = upgraded ? -7 : -5;
   switch (hobby) {
     case 'cooking':
       return {
         health: upgraded ? 3 : 2,
         happiness: upgraded ? 2 : 1,
+        stress,
       };
     case 'writing':
       return {
         smarts: upgraded ? 2 : 1,
         happiness: 1,
+        stress,
       };
     case 'gaming':
     case 'music':
     case 'art':
       return {
         happiness: upgraded ? 3 : 2,
+        stress,
         ...(upgraded && level >= 3 ? { smarts: 1 } : {}),
       };
   }
 }
 
-export function formatStatEffectBadges(effects: StatEffects | null | undefined): string[] {
+export function formatStatEffectBadgeItems(
+  effects: StatEffects | null | undefined,
+): Array<{ label: string; positive: boolean }> {
   if (!effects) return [];
-  const badges: string[] = [];
-  if (effects.health) badges.push(`${effects.health > 0 ? '+' : ''}${effects.health} Health`);
-  if (effects.happiness) badges.push(`${effects.happiness > 0 ? '+' : ''}${effects.happiness} Happiness`);
-  if (effects.smarts) badges.push(`${effects.smarts > 0 ? '+' : ''}${effects.smarts} Smarts`);
-  if (effects.karma) badges.push(`${effects.karma > 0 ? '+' : ''}${effects.karma} Karma`);
+  const badges: Array<{ label: string; positive: boolean }> = [];
+  if (effects.health) {
+    badges.push({
+      label: `${effects.health > 0 ? '+' : ''}${effects.health} Health`,
+      positive: isStatDeltaBeneficial('health', effects.health),
+    });
+  }
+  if (effects.happiness) {
+    badges.push({
+      label: `${effects.happiness > 0 ? '+' : ''}${effects.happiness} Happiness`,
+      positive: isStatDeltaBeneficial('happiness', effects.happiness),
+    });
+  }
+  if (effects.smarts) {
+    badges.push({
+      label: `${effects.smarts > 0 ? '+' : ''}${effects.smarts} Smarts`,
+      positive: isStatDeltaBeneficial('smarts', effects.smarts),
+    });
+  }
+  if (effects.karma) {
+    badges.push({
+      label: `${effects.karma > 0 ? '+' : ''}${effects.karma} Karma`,
+      positive: isStatDeltaBeneficial('karma', effects.karma),
+    });
+  }
+  if (effects.stress) {
+    badges.push({
+      label: `${effects.stress > 0 ? '+' : ''}${effects.stress} Stress`,
+      positive: isStatDeltaBeneficial('stress', effects.stress),
+    });
+  }
   return badges;
+}
+
+export function formatStatEffectBadges(effects: StatEffects | null | undefined): string[] {
+  return formatStatEffectBadgeItems(effects).map((item) => item.label);
 }
 
 export function getShowcaseReputation(showcaseCount: number): {
@@ -599,6 +638,7 @@ export function readBook(character: CharacterProfile, possessionId: string): Lif
   if (listing.bookBonus?.happiness) effects.happiness = listing.bookBonus.happiness;
   if (listing.bookBonus?.health) effects.health = listing.bookBonus.health;
   if (listing.bookBonus?.karma) effects.karma = listing.bookBonus.karma;
+  if (listing.bookBonus?.stress) effects.stress = listing.bookBonus.stress;
 
   const next = withLifestyle(
     character,

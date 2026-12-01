@@ -21,7 +21,7 @@ import {
   POSSESSION_CAP,
   SHOWCASE_MIN_LEVEL,
   buyPossession,
-  formatStatEffectBadges,
+  formatStatEffectBadgeItems,
   getHobbyPracticeEffects,
   getShowcaseEligibility,
   hasStudiedCraft,
@@ -486,8 +486,8 @@ const ActivityList: React.FC<{
         const verb = listing.hobby ? HOBBY_LABELS[listing.hobby].verb : `Read ${listing.name}`;
         const tier: EquipmentTier = listing.tier === 'upgrade' ? 'upgrade' : 'starter';
         const statBadges = listing.hobby
-          ? formatStatEffectBadges(getHobbyPracticeEffects(listing.hobby, tier, level))
-          : formatStatEffectBadges(listing.bookBonus);
+          ? formatStatEffectBadgeItems(getHobbyPracticeEffects(listing.hobby, tier, level))
+          : formatStatEffectBadgeItems(listing.bookBonus);
         const studied = listing.hobby ? hasStudiedCraft(character, listing.hobby) : false;
         const showcaseInfo = listing.hobby ? getShowcaseEligibility(character, listing.hobby) : null;
 
@@ -546,12 +546,16 @@ const ActivityList: React.FC<{
               )}
               {statBadges.length > 0 ? (
                 <div className="flex flex-wrap gap-1">
-                  {statBadges.map((label) => (
+                  {statBadges.map((badge) => (
                     <span
-                      key={label}
-                      className="rounded-md bg-white border border-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
+                      key={badge.label}
+                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                        badge.positive
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-rose-50 border-rose-200 text-rose-800'
+                      }`}
                     >
-                      {label}
+                      {badge.label}
                     </span>
                   ))}
                 </div>
