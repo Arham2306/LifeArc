@@ -51,7 +51,7 @@ export const DIET_CATALOG: readonly DietTemplate[] = [
     happinessDelta: 1,
     looksDelta: 0,
     karmaDelta: 0,
-    stressDelta: -3,
+    stressDelta: -2,
   },
   {
     id: 'high_protein',
@@ -137,7 +137,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 8,
     baseCost: 0,
     annualLimit: 1,
-    effects: { health: 3, happiness: 1, stress: -6 },
+    effects: { health: 3, happiness: 1, stress: -4 },
   },
   {
     id: 'meditate',
@@ -147,7 +147,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 8,
     baseCost: 0,
     annualLimit: 1,
-    effects: { happiness: 2, karma: 2, stress: -10 },
+    effects: { happiness: 2, karma: 2, stress: -6 },
   },
   {
     id: 'public_library',
@@ -167,7 +167,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 12,
     baseCost: 50,
     annualLimit: 2,
-    effects: { health: 6, looks: 3, happiness: 2, stress: -5 },
+    effects: { health: 6, looks: 3, happiness: 2, stress: -3 },
   },
   {
     id: 'salon_haircut',
@@ -187,7 +187,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 14,
     baseCost: 180,
     annualLimit: 1,
-    effects: { happiness: 4, health: 2, looks: 2, stress: -14 },
+    effects: { happiness: 4, health: 2, looks: 2, stress: -10 },
   },
   {
     id: 'therapy_session',
@@ -197,7 +197,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     minAge: 14,
     baseCost: 150,
     annualLimit: 1,
-    effects: { happiness: 4, stress: -18 },
+    effects: { happiness: 4, stress: -16 },
   },
 ] as const;
 

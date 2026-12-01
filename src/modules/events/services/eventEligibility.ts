@@ -1,4 +1,5 @@
 import type { CharacterProfile } from '../../../types/game';
+import { getCharacterStress } from '../../character/services/stressService';
 import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import type { EventContext } from './eventContext';
 import type { EventExclusions, EventRequirements, LifeEventTemplate } from '../types';
@@ -32,6 +33,9 @@ function isStructurallyEligible(
   const isEmployedOrBusiness = Boolean(currentJob || character.business);
 
   if (character.age < event.minAge || character.age > event.maxAge) return false;
+  if (event.minStress !== undefined && getCharacterStress(character) < event.minStress) {
+    return false;
+  }
 
   if (event.requiredStage) {
     if (Array.isArray(event.requiredStage)) {

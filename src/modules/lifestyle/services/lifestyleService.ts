@@ -252,7 +252,7 @@ export function getHobbyPracticeEffects(
   level: number,
 ): StatEffects {
   const upgraded = tier === 'upgrade';
-  const stress = upgraded ? -7 : -5;
+  const stress = upgraded ? -4 : -3;
   switch (hobby) {
     case 'cooking':
       return {

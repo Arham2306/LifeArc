@@ -1,5 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { StressBreakdownModal } from '../../../components/game/StressBreakdownModal';
+import { VitalityCard } from '../../../components/game/VitalityCard';
 import { isStatDeltaBeneficial } from '../../../constants/stats';
 import type { CharacterProfile } from '../../../types/game';
 import { ActivitiesScreen } from '../../activities/components/ActivitiesScreen';
@@ -29,11 +31,20 @@ import {
   takeAcademicPrepCourse,
 } from '../../education/services/educationService';
 import {
+  consultDoctor,
+  enrollCare,
+  openConditions,
+  startTreatment,
+} from '../../healthcare/services/healthcareService';
+import { STRESS_EVENTS } from '../../events/data/stressEvents';
+import { getEligibleEvents } from '../../events/services/eventService';
+import {
   buyPossession,
   cookMeal,
   createArt,
   formatStatEffectBadgeItems,
   formatStatEffectBadges,
+  practiceHobby,
   readBook,
   validPossessions,
 } from '../../lifestyle/services/lifestyleService';
@@ -361,8 +372,8 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     walk.succeeded &&
       walk.character.stats.health === 73 &&
       walk.character.stats.happiness === 61 &&
-      walk.character.stats.stress === 54,
-    'walk_jog Option A awards +3 Health, +1 Happiness, -6 Stress'
+      walk.character.stats.stress === 56,
+    'walk_jog Option A awards +3 Health, +1 Happiness, -4 Stress'
   );
 
   const meditate = performMindBodyAction(walk.character, 'meditate');
@@ -370,19 +381,19 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     meditate.succeeded &&
       meditate.character.stats.happiness === 63 &&
       meditate.character.stats.karma === 72 &&
-      meditate.character.stats.stress === 44,
-    'meditate Option A awards +2 Happiness, +2 Karma, -10 Stress'
+      meditate.character.stats.stress === 50,
+    'meditate Option A awards +2 Happiness, +2 Karma, -6 Stress'
   );
 
   const gym = performMindBodyAction(meditate.character, 'gym_workout');
-  assert(gym.succeeded && gym.character.stats.stress === 39, 'gym_workout relieves -5 Stress');
+  assert(gym.succeeded && gym.character.stats.stress === 47, 'gym_workout relieves -3 Stress');
 
   const spa = performMindBodyAction(gym.character, 'spa_day');
   assert(
     spa.succeeded &&
       spa.character.stats.happiness === 69 &&
-      spa.character.stats.stress === 25,
-    'spa_day relieves -14 Stress'
+      spa.character.stats.stress === 37,
+    'spa_day relieves -10 Stress'
   );
 
   const therapy = performMindBodyAction(
@@ -397,12 +408,12 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     therapy.succeeded &&
       therapy.costPaid === 150 &&
       therapy.character.stats.happiness === 64 &&
-      therapy.character.stats.stress === 32,
-    'therapy_session costs $150 and relieves -18 Stress'
+      therapy.character.stats.stress === 34,
+    'therapy_session costs $150 and relieves -16 Stress'
   );
 
   const vac = takeVacation(stressedBase, 'tropical_resort', 'economy', 'solo');
-  assert(vac.succeeded && vac.character.stats.stress === 40, 'tropical_resort vacation relieves -20 Stress');
+  assert(vac.succeeded && vac.character.stats.stress === 42, 'tropical_resort vacation relieves -18 Stress');
 
   const rehab = attendRehab(stressedBase, 'alcohol', 'standard', () => 0.1);
   assert(rehab.succeeded && rehab.character.stats.stress === 45, 'standard rehab relieves -15 Stress');
@@ -462,8 +473,8 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     'mediterranean'
   ).character;
   const agedMedDiet = ageUpCharacter(medDietChar);
-  // 25 start - 6 baseline - 6 retired - 3 mediterranean diet = 10
-  assert(agedMedDiet.stats.stress === 10, `Mediterranean diet adds -3 annual stress relief (got ${agedMedDiet.stats.stress})`);
+  // 25 start - 2 baseline - 6 retired - 2 mediterranean diet = 15
+  assert(agedMedDiet.stats.stress === 15, `Mediterranean diet adds -2 annual stress relief (got ${agedMedDiet.stats.stress})`);
 }
 
 // 7. Phase 3B Career, Education & Business Stress actions
@@ -501,16 +512,16 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
   assert(worked.character.stats.stress === 48, 'performWorkHarder adds +8 Stress');
 
   const slacked = performSlackOff(worked.character);
-  assert(slacked.character.stats.stress === 40, 'performSlackOff relieves -8 Stress');
+  assert(slacked.character.stats.stress === 42, 'performSlackOff relieves -6 Stress');
 
   const socialized = performSocializeWithCoworkers(slacked.character);
-  assert(socialized.character.stats.stress === 36, 'performSocializeWithCoworkers relieves -4 Stress');
+  assert(socialized.character.stats.stress === 38, 'performSocializeWithCoworkers relieves -4 Stress');
 
   const promo = performAskForPromotion(socialized.character);
-  assert(promo.character.stats.stress === 40, 'performAskForPromotion adds +4 Stress');
+  assert(promo.character.stats.stress === 42, 'performAskForPromotion adds +4 Stress');
 
   const retired = performRetire(promo.character);
-  assert(retired.character.stats.stress === 25, 'performRetire relieves -15 Stress');
+  assert(retired.character.stats.stress === 27, 'performRetire relieves -15 Stress');
 
   // Education actions
   const student = makeCharacter({
@@ -606,22 +617,22 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
   });
   lifestyleChar = buyPossession(lifestyleChar, 'kitchen_skillet').character;
   const cookedStarter = cookMeal(lifestyleChar);
-  assert(cookedStarter.ok && cookedStarter.character.stats.stress === 35, 'starter hobby relieves -5 Stress');
+  assert(cookedStarter.ok && cookedStarter.character.stats.stress === 37, 'starter hobby relieves -3 Stress');
 
   let upgradeChar = buyPossession(cookedStarter.character, 'art_studio_easel').character;
   const artUpgrade = createArt(upgradeChar);
-  assert(artUpgrade.ok && artUpgrade.character.stats.stress === 28, 'upgrade hobby relieves -7 Stress');
+  assert(artUpgrade.ok && artUpgrade.character.stats.stress === 33, 'upgrade hobby relieves -4 Stress');
 
   const boughtBook = buyPossession(artUpgrade.character, 'book_stoic_walk').character;
   const bookId = validPossessions(boughtBook).find((p) => p.catalogId === 'book_stoic_walk')!.id;
   const readStoic = readBook(boughtBook, bookId);
-  assert(readStoic.ok && readStoic.character.stats.stress === 22, 'book_stoic_walk relieves -6 Stress');
+  assert(readStoic.ok && readStoic.character.stats.stress === 29, 'book_stoic_walk relieves -4 Stress');
 
   // Pets
   const petOwner = adoptPet(readStoic.character, 'pet_dog', 'playful', 'Biscuit').character;
   const petId = livingPets(petOwner)[0]!.id;
   const playedPet = playWithPet(petOwner, petId);
-  assert(playedPet.ok && playedPet.character.stats.stress === 18, 'playWithPet relieves -4 Stress');
+  assert(playedPet.ok && playedPet.character.stats.stress === 27, 'playWithPet relieves -2 Stress');
 
   // Relationships spend_time & outing
   const friend = {
@@ -653,7 +664,7 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     },
     'spend_time'
   );
-  assert(spentTime.character.stats.stress === 14, 'spend_time relieves -4 Stress');
+  assert(spentTime.character.stats.stress === 25, 'spend_time relieves -2 Stress');
 
   const outingRes = executeSocialAction(
     spentTime.character,
@@ -670,7 +681,7 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     undefined,
     'outing_movie'
   );
-  assert(outingRes.character.stats.stress === 8, 'outing relieves -6 Stress');
+  assert(outingRes.character.stats.stress === 21, 'outing relieves -4 Stress');
 
   // Romance Date, Breakup, Divorce
   const partnerTarget = {
@@ -709,7 +720,7 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     partnerTarget,
     'standard'
   );
-  assert(divorced.updatedCharacter.stats.stress === 36, 'divorce adds +18 Stress (18 -> 36)');
+  assert(divorced.updatedCharacter.stats.stress === 45, 'divorce adds +18 Stress (27 -> 45)');
 
   // Crime arrest & court conviction
   const arrestBase = makeCharacter({
@@ -779,8 +790,478 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     })
   );
   assert(
-    mindBodyHtml.includes('-10 Stress') && mindBodyHtml.includes('-18 Stress'),
+    mindBodyHtml.includes('-6 Stress') && mindBodyHtml.includes('-16 Stress'),
     'ActivitiesScreen Mind & Body SSR renders Stress relief badges'
+  );
+}
+
+// 9. Phase 3C StressBreakdownModal & VitalityCard interactive SSR checks
+{
+  const medHighStressChar = setCharacterDiet(
+    makeCharacter({
+      age: 30,
+      cash: 5000,
+      stats: { health: 75, happiness: 65, smarts: 80, looks: 70, karma: 70, stress: 72 },
+      career: {
+        currentJob: {
+          jobId: 'exec',
+          title: 'Director',
+          companyName: 'Nimbus',
+          field: 'technology',
+          type: 'full_time',
+          salary: 140000,
+          yearsInJob: 3,
+          performance: 85,
+          hiredAge: 27,
+          icon: '💼',
+        },
+        history: [],
+        totalCareerEarnings: 300000,
+        rejectedJobIdsThisYear: [],
+        yearActions: {
+          workedHarder: false,
+          slackedOff: false,
+          askedForRaise: false,
+          askedForPromotion: false,
+          socializedWithCoworkers: false,
+        },
+      },
+    }),
+    'mediterranean'
+  ).character;
+
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(StressBreakdownModal, {
+      character: medHighStressChar,
+      isOpen: true,
+      onClose: () => {},
+      onOpenActivities: () => {},
+      onOpenLifestyle: () => {},
+    })
+  );
+  assert(
+    modalHtml.includes('72/100') &&
+      modalHtml.includes('High Stress') &&
+      modalHtml.includes('Mediterranean Diet') &&
+      modalHtml.includes('-2/yr') &&
+      modalHtml.includes('Ways to Unwind') &&
+      modalHtml.includes('Open Everyday Activities') &&
+      modalHtml.includes('Open Lifestyle &amp; Hobbies'),
+    'StressBreakdownModal renders tier, drivers, Mediterranean relief, and quick navigation buttons'
+  );
+
+  const childModalHtml = renderToStaticMarkup(
+    React.createElement(StressBreakdownModal, {
+      character: makeCharacter({
+        age: 8,
+        occupation: 'Elementary Student',
+        stats: { health: 80, happiness: 80, smarts: 60, looks: 70, karma: 75, stress: 12 },
+      }),
+      isOpen: true,
+      onClose: () => {},
+    })
+  );
+  assert(
+    childModalHtml.includes('Childhood protection active'),
+    'StressBreakdownModal shows childhood cap protection note under Age 12'
+  );
+
+  const hudHtml = renderToStaticMarkup(
+    React.createElement(VitalityCard, {
+      stats: medHighStressChar.stats,
+      onSelectStress: () => {},
+    })
+  );
+  assert(
+    hudHtml.includes('<button') && hudHtml.includes('Stress: 72% (High Stress)'),
+    'VitalityCard renders interactive Stress button when onSelectStress is provided'
+  );
+}
+
+// 10. Phase 3C High-Stress & Burnout interactive events (`minStress` gating)
+{
+  const baseEmployed = makeCharacter({
+    age: 30,
+    stats: { health: 75, happiness: 70, smarts: 80, looks: 75, karma: 70, stress: 20 },
+    career: {
+      currentJob: {
+        jobId: 'analyst',
+        title: 'Analyst',
+        companyName: 'Vertex',
+        field: 'business_finance',
+        type: 'full_time',
+        salary: 85000,
+        yearsInJob: 2,
+        performance: 80,
+        hiredAge: 28,
+        icon: '💼',
+      },
+      history: [],
+      totalCareerEarnings: 170000,
+      rejectedJobIdsThisYear: [],
+      yearActions: {
+        workedHarder: false,
+        slackedOff: false,
+        askedForRaise: false,
+        askedForPromotion: false,
+        socializedWithCoworkers: false,
+      },
+    },
+  });
+
+  const stressIds = new Set(STRESS_EVENTS.map((e) => e.id));
+  const calmEligible = getEligibleEvents(baseEmployed).filter((e) => stressIds.has(e.id));
+  assert(calmEligible.length === 0, 'Calm character unlocks 0 Stress/Burnout events');
+
+  const highStressIds = new Set(
+    getEligibleEvents({
+      ...baseEmployed,
+      stats: { ...baseEmployed.stats, stress: 72 },
+    })
+      .filter((e) => stressIds.has(e.id))
+      .map((e) => e.id)
+  );
+  assert(
+    highStressIds.has('stress_sleepless_spiral') &&
+      highStressIds.has('stress_doctors_burnout_warning') &&
+      highStressIds.has('stress_mental_health_day') &&
+      !highStressIds.has('stress_executive_breaking_point') &&
+      !highStressIds.has('stress_overdue_panic'),
+    'Stress 72 employed unlocks sleepless spiral, doctor warning, and mental health day only'
+  );
+
+  const burnoutBiz = foundBusiness(
+    {
+      ...baseEmployed,
+      cash: 100000,
+      stats: { ...baseEmployed.stats, stress: 88 },
+    },
+    {
+      templateId: 'biz_coffee_shop',
+      customName: 'Stress Cafe',
+      icon: '☕',
+      fundingMethod: 'bootstrapped',
+    }
+  ).character;
+  const burnoutEligible = getEligibleEvents(burnoutBiz).filter((e) => stressIds.has(e.id));
+  assert(burnoutEligible.length === 5, 'Burnout (88) business owner unlocks all 5 Stress events');
+}
+
+// 11. Phase 3C 40-year multi-decade trajectory simulation (Age 18 -> 58)
+{
+  // Archetype B: Balanced adult stays out of Burnout and shows natural mid-life Looks aging
+  let balanced = makeCharacter({
+    age: 18,
+    cash: 150000,
+    occupation: 'Junior Analyst',
+    stats: { health: 82, happiness: 78, smarts: 75, looks: 84, karma: 75, stress: 10 },
+    career: {
+      currentJob: {
+        jobId: 'analyst',
+        title: 'Analyst',
+        companyName: 'Civic Co',
+        field: 'business_finance',
+        type: 'full_time',
+        salary: 65000,
+        yearsInJob: 1,
+        performance: 82,
+        hiredAge: 18,
+        icon: '💼',
+      },
+      history: [],
+      totalCareerEarnings: 0,
+      rejectedJobIdsThisYear: [],
+      yearActions: {
+        workedHarder: false,
+        slackedOff: false,
+        askedForRaise: false,
+        askedForPromotion: false,
+        socializedWithCoworkers: false,
+      },
+    },
+    housing: {
+      arrangement: 'rented_accommodation',
+      moveOutDeadlineAge: 21,
+      yearsUnhoused: 0,
+      age18PromptShown: true,
+      age19ReminderLogged: true,
+      age20WarningShown: true,
+      movedOutPromptShown: true,
+      pendingNotice: null,
+    },
+    partner: {
+      id: 'bal_partner',
+      firstName: 'Taylor',
+      lastName: 'Reed',
+      gender: 'female',
+      age: 18,
+      role: 'Wife',
+      relationshipType: 'spouse',
+      relationship: 90,
+      originStory: 'High school sweetheart',
+      stageMet: 'high_school',
+      romanticStage: 'married',
+    },
+  });
+  balanced = buyPossession(balanced, 'instrument_keyboard').character;
+  balanced = adoptPet(balanced, 'pet_dog', 'steady', 'Sunny').character;
+
+  let balancedPeakStress = 0;
+  for (let yr = 0; yr < 40; yr++) {
+    const petId = livingPets(balanced)[0]?.id;
+    if (petId) {
+      balanced = playWithPet(balanced, petId).character;
+    }
+    if (balanced.partner) {
+      balanced = executeSocialAction(
+        balanced,
+        {
+          id: balanced.partner.id,
+          name: `${balanced.partner.firstName} ${balanced.partner.lastName}`,
+          role: balanced.partner.role,
+          type: 'friend',
+          relationship: balanced.partner.relationship,
+          isAlive: true,
+          age: balanced.partner.age,
+        },
+        'spend_time'
+      ).character;
+    }
+    balanced = practiceHobby(balanced, 'music').character;
+    balanced = performMindBodyAction(balanced, 'walk_jog').character;
+    balanced = performMindBodyAction(balanced, 'meditate').character;
+    balanced = ageUpCharacter(balanced);
+    balancedPeakStress = Math.max(balancedPeakStress, balanced.stats.stress ?? 0);
+  }
+  assert(balanced.isAlive && balanced.age === 58, 'Balanced adult survives 40 years to Age 58');
+  assert(
+    balancedPeakStress < 65 && (balanced.stats.stress ?? 0) < 35,
+    `Balanced adult stays out of High Stress (<65) and ends Calm (<35) across 40 years (peak: ${balancedPeakStress}, final: ${balanced.stats.stress})`
+  );
+  assert(
+    balanced.stats.looks < 84,
+    `Balanced adult shows natural mid-life Looks aging by Age 58 (looks: ${balanced.stats.looks})`
+  );
+
+  // Archetype A: Overloaded hustler accumulates High Stress / Burnout, suffers toll, and recovers
+  let hustler = makeCharacter({
+    age: 18,
+    cash: 150000,
+    occupation: 'Senior Executive',
+    stats: { health: 86, happiness: 78, smarts: 80, looks: 84, karma: 70, stress: 15 },
+    career: {
+      currentJob: {
+        jobId: 'exec',
+        title: 'Senior Executive',
+        companyName: 'Apex Holdings',
+        field: 'business_finance',
+        type: 'full_time',
+        salary: 145000,
+        yearsInJob: 1,
+        performance: 85,
+        hiredAge: 18,
+        icon: '💼',
+      },
+      history: [],
+      totalCareerEarnings: 0,
+      rejectedJobIdsThisYear: [],
+      yearActions: {
+        workedHarder: false,
+        slackedOff: false,
+        askedForRaise: false,
+        askedForPromotion: false,
+        socializedWithCoworkers: false,
+      },
+    },
+    housing: {
+      arrangement: 'rented_accommodation',
+      moveOutDeadlineAge: 21,
+      yearsUnhoused: 0,
+      age18PromptShown: true,
+      age19ReminderLogged: true,
+      age20WarningShown: true,
+      movedOutPromptShown: true,
+      pendingNotice: null,
+    },
+  });
+
+  // Push 7 years of Work Harder + high-pressure salary -> reaches High Stress / Burnout
+  let hustlerPeakStress = 0;
+  for (let yr = 0; yr < 7; yr++) {
+    if (hustler.career.currentJob) {
+      hustler = performWorkHarder(hustler).character;
+    }
+    hustler = ageUpCharacter(hustler);
+    hustlerPeakStress = Math.max(hustlerPeakStress, hustler.stats.stress ?? 0);
+  }
+  assert(
+    hustlerPeakStress >= 65,
+    `Overloaded hustler climbs into High Stress / Burnout (>=65, got ${hustlerPeakStress})`
+  );
+  assert(
+    hustler.stats.happiness < balanced.stats.happiness &&
+      hustler.stats.health < balanced.stats.health,
+    'Overloaded hustler suffers lower Health & Happiness than Balanced adult'
+  );
+
+  // Recovery year: Therapy (-18) + Meditate (-10) + Walk/Jog (+3 Health, -6 Stress) + Tropical Vacation (-20)
+  const stressBeforeRecovery = hustler.stats.stress ?? 0;
+  hustler = setCharacterDiet(hustler, 'mediterranean').character;
+  hustler = performMindBodyAction(hustler, 'therapy_session').character;
+  hustler = performMindBodyAction(hustler, 'walk_jog').character;
+  hustler = performMindBodyAction(hustler, 'meditate').character;
+  hustler = takeVacation(hustler, 'tropical_resort', 'economy', 'solo').character;
+  const recoveryDrop = stressBeforeRecovery - (hustler.stats.stress ?? 0);
+  assert(
+    recoveryDrop >= 30,
+    `Intentional recovery tools drop Stress by >= 30 points (dropped ${recoveryDrop})`
+  );
+
+  // Continue through Age 58 with balanced habits & medical care after the burnout wakeup call
+  for (let yr = 7; yr < 40; yr++) {
+    if (openConditions(hustler).length > 0) {
+      hustler = consultDoctor(hustler).character;
+      for (const cond of openConditions(hustler)) {
+        const treated = startTreatment(hustler, cond.id);
+        if (treated.ok) {
+          hustler = treated.character;
+        } else {
+          hustler = enrollCare(hustler, cond.id).character;
+        }
+      }
+    }
+    hustler = performMindBodyAction(hustler, 'walk_jog').character;
+    hustler = performMindBodyAction(hustler, 'gym_workout').character;
+    hustler = performMindBodyAction(hustler, 'meditate').character;
+    if ((hustler.stats.stress ?? 0) >= 40) {
+      hustler = performMindBodyAction(hustler, 'therapy_session').character;
+    }
+    hustler = ageUpCharacter(hustler);
+  }
+  assert(
+    hustler.isAlive && hustler.age === 58,
+    `Recovered hustler reaches Age 58 alive (alive=${hustler.isAlive}, age=${hustler.age}, cause=${hustler.causeOfDeath ?? 'none'}, health=${hustler.stats.health})`
+  );
+}
+
+// 12. Everyday non-zero Stress progression (students, regular jobs, debt & tight cash)
+{
+  // Steady University Student with student loans climbs meaningfully above 0
+  let uniStudent = makeCharacter({
+    age: 18,
+    cash: 2500,
+    occupation: 'University Student',
+    stats: { health: 80, happiness: 70, smarts: 80, looks: 70, karma: 75, stress: 10 },
+    education: {
+      ...createInitialEducation(),
+      currentStage: 'university',
+      schoolName: 'State University',
+      grades: 75,
+      diplomas: ['High School Diploma'],
+      studyPace: 'steady',
+      studentDebt: 15000,
+      university: {
+        universityName: 'State University',
+        majorId: 'cs',
+        majorName: 'Computer Science',
+        degreeTitle: 'B.S. in Computer Science',
+        year: 1,
+        totalYears: 4,
+        fundingType: 'student_loan',
+        tuitionPerYear: 12000,
+      },
+    },
+    housing: {
+      arrangement: 'with_parents',
+      moveOutDeadlineAge: 21,
+      yearsUnhoused: 0,
+      age18PromptShown: true,
+      age19ReminderLogged: false,
+      age20WarningShown: false,
+      movedOutPromptShown: false,
+      pendingNotice: null,
+    },
+  });
+  for (let i = 0; i < 3; i++) {
+    uniStudent = ageUpCharacter(uniStudent);
+  }
+  assert(
+    (uniStudent.stats.stress ?? 0) >= 35,
+    `Steady uni student with loans builds realistic Stress (got ${uniStudent.stats.stress})`
+  );
+
+  // Normal mid-tier working adult without stress management climbs into Strained (40+)
+  let normalWorker = makeCharacter({
+    age: 24,
+    cash: 5000,
+    occupation: 'Analyst',
+    stats: { health: 80, happiness: 72, smarts: 75, looks: 72, karma: 75, stress: 10 },
+    career: {
+      currentJob: {
+        jobId: 'analyst',
+        title: 'Analyst',
+        companyName: 'Civic Co',
+        field: 'business_finance',
+        type: 'full_time',
+        salary: 70000,
+        yearsInJob: 1,
+        performance: 80,
+        hiredAge: 23,
+        icon: '💼',
+      },
+      history: [],
+      totalCareerEarnings: 0,
+      rejectedJobIdsThisYear: [],
+      yearActions: {
+        workedHarder: false,
+        slackedOff: false,
+        askedForRaise: false,
+        askedForPromotion: false,
+        socializedWithCoworkers: false,
+      },
+    },
+    housing: {
+      arrangement: 'rented_accommodation',
+      moveOutDeadlineAge: 21,
+      yearsUnhoused: 0,
+      age18PromptShown: true,
+      age19ReminderLogged: true,
+      age20WarningShown: true,
+      movedOutPromptShown: true,
+      pendingNotice: null,
+    },
+  });
+  for (let i = 0; i < 5; i++) {
+    normalWorker = ageUpCharacter(normalWorker);
+  }
+  assert(
+    (normalWorker.stats.stress ?? 0) >= 40,
+    `Mid-tier worker ignoring Stress enters Strained tier >=40 (got ${normalWorker.stats.stress})`
+  );
+
+  // Tight cash + unbacked debt drivers surface clearly in breakdown
+  const squeezedChar = makeCharacter({
+    age: 23,
+    cash: 250,
+    occupation: 'Unemployed',
+    stats: { health: 75, happiness: 65, smarts: 70, looks: 70, karma: 70, stress: 25 },
+    education: { ...createInitialEducation(), studentDebt: 20000 },
+    housing: {
+      arrangement: 'rented_accommodation',
+      moveOutDeadlineAge: 21,
+      yearsUnhoused: 0,
+      age18PromptShown: true,
+      age19ReminderLogged: true,
+      age20WarningShown: true,
+      movedOutPromptShown: true,
+      pendingNotice: null,
+    },
+  });
+  const squeezedBreakdown = getStressBreakdown(squeezedChar);
+  assert(
+    squeezedBreakdown.drivers.some((d) => d.id === 'unbacked_debt') &&
+      squeezedBreakdown.drivers.some((d) => d.id === 'financial_squeeze'),
+    'Zero-income debt and low cash appear as Stress drivers in breakdown'
   );
 }
 

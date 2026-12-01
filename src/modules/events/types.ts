@@ -114,6 +114,8 @@ export interface LifeEventTemplate {
   category: LifeEventCategory;
   minAge: number;
   maxAge: number;
+  /** Optional minimum character Stress (0–100) required for this event to roll. */
+  minStress?: number;
   /** Relative likelihood of being picked. Defaults to 1. */
   weight?: number;
   /** If true the event can happen more than once in a life. Defaults to false. */

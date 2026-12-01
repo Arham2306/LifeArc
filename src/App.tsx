@@ -13,6 +13,7 @@ import { BottomNav, type TabType } from './components/layout/BottomNav'
 import { LifeTimeline } from './components/game/LifeTimeline'
 import { VitalityCard } from './components/game/VitalityCard'
 import { DeathModal } from './components/game/DeathModal'
+import { StressBreakdownModal } from './components/game/StressBreakdownModal'
 import { NewLifeScreen } from './modules/character/components/NewLifeScreen'
 import { SchoolScreen } from './modules/education/components/SchoolScreen'
 import { SchoolMilestoneModal } from './modules/education/components/SchoolMilestoneModal'
@@ -72,6 +73,7 @@ export default function App() {
   const [selectedStage, setSelectedStage] = useState<LifeStage | null>(null)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isDeathModalOpen, setIsDeathModalOpen] = useState(false)
+  const [isStressModalOpen, setIsStressModalOpen] = useState(false)
 
   // Interactive event & school milestone state
   const [pendingEventQueue, setPendingEventQueue] = useState<QueuedLifeEvent[]>([])
@@ -100,6 +102,7 @@ export default function App() {
     setYearlyEventIncarcerated(false)
     setEventResult(null)
     setIsDeathModalOpen(false)
+    setIsStressModalOpen(false)
     setSchoolMilestone(null)
     setPendingNewbornBirth(null)
     setPendingPrisonRelease(null)
@@ -429,7 +432,10 @@ export default function App() {
                     </button>
                   )}
 
-                  <VitalityCard stats={activeCharacter.stats} />
+                  <VitalityCard
+                    stats={activeCharacter.stats}
+                    onSelectStress={() => setIsStressModalOpen(true)}
+                  />
 
                   {activeCharacter.isAlive ? (
                     <CartoonButton
@@ -853,6 +859,25 @@ export default function App() {
             setMenuView('identity')
           }}
           onClose={() => setIsDeathModalOpen(false)}
+        />
+      )}
+
+      {/* Stress Diagnostic Breakdown Modal */}
+      {activeCharacter && (
+        <StressBreakdownModal
+          character={activeCharacter}
+          isOpen={isStressModalOpen}
+          onClose={() => setIsStressModalOpen(false)}
+          onOpenActivities={() => {
+            setIsStressModalOpen(false)
+            setCurrentTab('menu')
+            setMenuView('activities')
+          }}
+          onOpenLifestyle={() => {
+            setIsStressModalOpen(false)
+            setCurrentTab('menu')
+            setMenuView('lifestyle')
+          }}
         />
       )}
 

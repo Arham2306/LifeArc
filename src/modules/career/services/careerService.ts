@@ -1230,7 +1230,7 @@ export function performSlackOff(
     jobPerformance: -randomInt(12, 18),
     happiness: caught ? randomInt(1, 3) : randomInt(7, 12),
     health: 2,
-    stress: -8,
+    stress: -6,
     ...(caught ? { karma: -4 } : {}),
   };
   const { character: updated, applied } = applyEffects(character, rawEffects);

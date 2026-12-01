@@ -10,6 +10,7 @@ import { BUSINESS_EVENTS } from './businessEvents'
 import { JAIL_EVENTS } from './jailEvents'
 import { CHILDREN_EVENTS } from './childrenEvents'
 import { ADULT_LIFE_EVENTS } from './adultLifeEvents'
+import { STRESS_EVENTS } from './stressEvents'
 
 /**
  * Every interactive event in the game.
@@ -25,6 +26,7 @@ export const EVENT_POOL: LifeEventTemplate[] = [
   ...PARENT_EVENTS,
   ...CHILDREN_EVENTS,
   ...ADULT_LIFE_EVENTS,
+  ...STRESS_EVENTS,
   ...BUSINESS_EVENTS,
   /** Prison-only events (requiresIncarcerated). Never roll outside custody. */
   ...JAIL_EVENTS,

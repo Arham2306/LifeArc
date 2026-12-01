@@ -155,7 +155,7 @@ export function computeStressDrivers(
     {
       id: 'baseline_recovery',
       label: 'Baseline Rest & Recovery',
-      delta: -6,
+      delta: -2,
       category: 'relief',
     },
   ];
@@ -165,24 +165,44 @@ export function computeStressDrivers(
   const isHigherEd = HIGHER_ED_STAGES.has(context.educationStage);
   if (isEnrolled) {
     if (context.studyPace === 'grind') {
+      const grindDelta = isHigherEd
+        ? 14
+        : context.educationStage === 'high_school'
+          ? 10
+          : context.educationStage === 'middle_school'
+            ? 6
+            : 4;
       drivers.push({
         id: 'study_grind',
         label: isHigherEd ? 'Grind Study Pace (Higher Ed)' : 'Grind Study Pace',
-        delta: isHigherEd ? 12 : 8,
+        delta: grindDelta,
         category: 'pressure',
       });
-    } else if (context.studyPace === 'steady' && (isHigherEd || context.educationStage === 'high_school')) {
-      drivers.push({
-        id: 'study_steady',
-        label: isHigherEd ? 'University / Grad Coursework' : 'High School Coursework',
-        delta: isHigherEd ? 4 : 2,
-        category: 'pressure',
-      });
+    } else if (context.studyPace === 'steady') {
+      const steadyDelta = isHigherEd
+        ? 8
+        : context.educationStage === 'high_school'
+          ? 5
+          : context.educationStage === 'middle_school'
+            ? 2
+            : 0;
+      if (steadyDelta > 0) {
+        drivers.push({
+          id: 'study_steady',
+          label: isHigherEd
+            ? 'University / Grad Coursework'
+            : context.educationStage === 'high_school'
+              ? 'High School Coursework'
+              : 'Middle School Coursework',
+          delta: steadyDelta,
+          category: 'pressure',
+        });
+      }
     } else if (context.studyPace === 'coast') {
       drivers.push({
         id: 'study_coast',
         label: 'Coasting Study Pace',
-        delta: -4,
+        delta: -2,
         category: 'relief',
       });
     }
@@ -209,7 +229,7 @@ export function computeStressDrivers(
   // Career, unemployment & business workload
   if (context.hasActiveJob) {
     const jobStress =
-      context.jobSalary >= 120000 ? 10 : context.jobSalary >= 50000 ? 7 : 4;
+      context.jobSalary >= 120000 ? 13 : context.jobSalary >= 50000 ? 9 : 6;
     drivers.push({
       id: 'active_job',
       label: context.jobSalary >= 120000 ? 'Executive / High-Pressure Career' : 'Job Responsibilities',
@@ -257,7 +277,7 @@ export function computeStressDrivers(
         extraBranches > 0
           ? `Running Business (${extraBranches + 1} Locations)`
           : 'Running a Business',
-      delta: 6 + extraBranches * 2,
+      delta: 10 + extraBranches * 3,
       category: 'pressure',
     });
 
@@ -301,6 +321,48 @@ export function computeStressDrivers(
         category: 'pressure',
       });
     }
+  } else if (liabilities >= 10000 && !context.isIncarceratedForYear) {
+    drivers.push({
+      id: 'unbacked_debt',
+      label: 'Debt Without Steady Income',
+      delta: 8,
+      category: 'pressure',
+    });
+  }
+
+  const livesIndependently = character.housing
+    ? character.housing.arrangement !== 'with_parents'
+    : context.nextAge >= 22;
+  if (
+    context.nextAge >= 18 &&
+    !context.isIncarceratedForYear &&
+    livesIndependently &&
+    character.cash < 1000
+  ) {
+    drivers.push({
+      id: 'financial_squeeze',
+      label: 'Tight Cash / Living Paycheck to Paycheck',
+      delta: 6,
+      category: 'pressure',
+    });
+  }
+
+  if (character.stats.happiness < 35) {
+    drivers.push({
+      id: 'low_mood',
+      label: 'Low Mood & Emotional Strain',
+      delta: 4,
+      category: 'pressure',
+    });
+  }
+
+  if (character.stats.health < 40) {
+    drivers.push({
+      id: 'poor_health',
+      label: 'Low Energy / Poor Health',
+      delta: 4,
+      category: 'pressure',
+    });
   }
 
   if (context.missedLoanPaymentThisYear) {
@@ -379,7 +441,7 @@ export function computeStressDrivers(
     drivers.push({
       id: 'partner_support',
       label: 'Supportive Partner',
-      delta: -4,
+      delta: -3,
       category: 'relief',
     });
   }
@@ -388,7 +450,7 @@ export function computeStressDrivers(
     drivers.push({
       id: 'parenting_young',
       label: `Raising Young Child${context.youngChildrenCount > 1 ? 'ren' : ''}`,
-      delta: Math.min(9, context.youngChildrenCount * 3),
+      delta: Math.min(12, context.youngChildrenCount * 4),
       category: 'pressure',
     });
   }
@@ -397,7 +459,7 @@ export function computeStressDrivers(
     drivers.push({
       id: 'pet_comfort',
       label: `Companion Pet${context.petCount > 1 ? 's' : ''}`,
-      delta: -Math.min(4, context.petCount * 2),
+      delta: -Math.min(2, context.petCount),
       category: 'relief',
     });
   }
@@ -479,6 +541,14 @@ export function getStressBreakdown(character: CharacterProfile): {
   };
 
   const drivers = computeStressDrivers(character, context);
+  if (!context.isIncarceratedForYear && character.activities?.diet === 'mediterranean') {
+    drivers.push({
+      id: 'diet_mediterranean',
+      label: 'Mediterranean Diet',
+      delta: -2,
+      category: 'relief',
+    });
+  }
   const projectedAnnualDelta = drivers.reduce((sum, item) => sum + item.delta, 0);
 
   return {

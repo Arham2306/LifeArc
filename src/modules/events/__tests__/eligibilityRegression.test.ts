@@ -8,6 +8,7 @@ import type { LifeEventTemplate } from '../types';
 import { EVENT_POOL } from '../data';
 import { ADULT_LIFE_EVENTS } from '../data/adultLifeEvents';
 import { CHILDREN_EVENTS } from '../data/childrenEvents';
+import { STRESS_EVENTS } from '../data/stressEvents';
 import { gameEventContextRegistry } from '../../../composition/eventContextRegistry';
 import { buildEventContext, createEventContextRegistry } from '../services/eventContext';
 import { isEventEligible } from '../services/eventEligibility';
@@ -172,6 +173,7 @@ const childEventIds = new Set(CHILDREN_EVENTS.map((event) => event.id));
 const contextualPackIds = new Set([
   ...CHILDREN_EVENTS.map((event) => event.id),
   ...ADULT_LIFE_EVENTS.map((event) => event.id),
+  ...STRESS_EVENTS.map((event) => event.id),
 ]);
 
 function expectSameEligibility(name: string, character: CharacterProfile): void {
@@ -195,9 +197,10 @@ function expectSameEligibility(name: string, character: CharacterProfile): void 
 
 assert(CHILDREN_EVENTS.length === 36, `Expected 36 children events, found ${CHILDREN_EVENTS.length}`);
 assert(ADULT_LIFE_EVENTS.length === 12, `Expected 12 adult life events, found ${ADULT_LIFE_EVENTS.length}`);
+assert(STRESS_EVENTS.length === 5, `Expected 5 stress events, found ${STRESS_EVENTS.length}`);
 assert(
-  EVENT_POOL.length === 176 + CHILDREN_EVENTS.length + ADULT_LIFE_EVENTS.length,
-  `Expected ${176 + CHILDREN_EVENTS.length + ADULT_LIFE_EVENTS.length} templates, found ${EVENT_POOL.length}`
+  EVENT_POOL.length === 176 + CHILDREN_EVENTS.length + ADULT_LIFE_EVENTS.length + STRESS_EVENTS.length,
+  `Expected ${176 + CHILDREN_EVENTS.length + ADULT_LIFE_EVENTS.length + STRESS_EVENTS.length} templates, found ${EVENT_POOL.length}`
 );
 assert(
   EVENT_POOL.filter((event) => !contextualPackIds.has(event.id)).every(

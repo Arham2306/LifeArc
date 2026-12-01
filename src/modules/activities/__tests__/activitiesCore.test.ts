@@ -140,9 +140,9 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
   assert(
     walkRes.character.stats.health === 63 &&
       walkRes.character.stats.happiness === 61 &&
-      walkRes.character.stats.stress === 14 &&
-      walkRes.appliedEffects?.stress === -6,
-    'Walk/Jog awards +3 Health, +1 Happiness, and -6 Stress'
+      walkRes.character.stats.stress === 16 &&
+      walkRes.appliedEffects?.stress === -4,
+    'Walk/Jog awards +3 Health, +1 Happiness, and -4 Stress'
   );
   assert(
     !performMindBodyAction(walkRes.character, 'walk_jog').succeeded,
@@ -213,9 +213,9 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
       therapyRes.character.cash === 150 &&
       therapyRes.character.bankBalance === 5000 &&
       therapyRes.character.stats.happiness === 64 &&
-      therapyRes.character.stats.stress === 22 &&
-      therapyRes.appliedEffects?.stress === -18,
-    'Therapy deducts $150 from wallet cash only and grants +4 Happiness and -18 Stress'
+      therapyRes.character.stats.stress === 24 &&
+      therapyRes.appliedEffects?.stress === -16,
+    'Therapy deducts $150 from wallet cash only and grants +4 Happiness and -16 Stress'
   );
 }
 
@@ -359,8 +359,8 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
     directCheck.cashSpent === 450 &&
       directCheck.healthDelta === 3 &&
       directCheck.happinessDelta === 1 &&
-      directCheck.stressDelta === -3,
-    'progressActivitiesForYear charges $450 and applies +3 Health / +1 Happiness / -3 Stress for Mediterranean diet'
+      directCheck.stressDelta === -2,
+    'progressActivitiesForYear charges $450 and applies +3 Health / +1 Happiness / -2 Stress for Mediterranean diet'
   );
   const alreadyProgressed = {
     ...activeChar,
