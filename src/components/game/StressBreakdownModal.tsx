@@ -3,7 +3,9 @@ import { ACTIVITIES_MIN_AGE } from '../../modules/activities/data/activitiesCata
 import {
   STRESS_CHILDHOOD_CAP,
   STRESS_CHILDHOOD_CUTOFF_AGE,
+  STRESS_EXHAUSTION_LOCK_MESSAGE,
   getStressBreakdown,
+  isStressExhaustionLocked,
 } from '../../modules/character/services/stressService';
 import { isCurrentlyIncarcerated } from '../../modules/crime/services/crimeSelectors';
 import { LIFESTYLE_MIN_AGE } from '../../modules/lifestyle/services/lifestyleService';
@@ -104,6 +106,14 @@ export const StressBreakdownModal: React.FC<StressBreakdownModalProps> = ({
 
         <p className="text-xs font-bold text-slate-700 leading-snug">{meta.summary}</p>
       </div>
+
+      {/* Burnout Exhaustion Lock Notice */}
+      {isStressExhaustionLocked(character) && (
+        <div className="rounded-xl border-2 border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-950">
+          🔥 <span className="font-black">Burnout Lock Active:</span> {STRESS_EXHAUSTION_LOCK_MESSAGE}{' '}
+          High-strain actions (Work Harder, Study Harder, Gym Workout, Business Expansion) stay locked until Stress drops below 90.
+        </div>
+      )}
 
       {/* Childhood Cap Notice */}
       {character.age < STRESS_CHILDHOOD_CUTOFF_AGE && (

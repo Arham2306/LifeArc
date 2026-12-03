@@ -58,6 +58,14 @@ import type { SchoolMilestoneNotice } from './modules/education/types'
 import { ageUpCharacter } from './modules/aging/services/agingService'
 import { finalizeCharacterDeath } from './modules/character/services/statService'
 import {
+  STRESS_BREAKDOWN_THRESHOLD,
+  STRESS_CHILDHOOD_CUTOFF_AGE,
+  acknowledgeStressBreakdown,
+  evaluateStressBreakingPoint,
+  getCharacterStress,
+  isStressExhaustionLocked,
+} from './modules/character/services/stressService'
+import {
   isQueuedEventStillValid,
   resolveEventChoice,
   rollYearlyEventsForCharacter,
@@ -140,6 +148,7 @@ export default function App() {
     ? resolvePostAgeUpModalStep({
         isDeathOpen: isDeathModalOpen,
         hasPrisonReleaseNotice: Boolean(pendingPrisonRelease),
+        hasStressBreakdown: Boolean(activeCharacter.pendingStressBreakdown),
         hasBabyNotice: Boolean(pendingNewbornBirth),
         hasSchoolNotice: Boolean(schoolMilestone),
         isAdmissionsOpen: isAdmissionsModalOpen,
@@ -151,6 +160,7 @@ export default function App() {
     : null
 
   const showPrisonReleaseModal = activePostAgeUpStep === 'prison_release'
+  const showStressBreakdownModal = activePostAgeUpStep === 'stress_breakdown'
   const showBabyModal = activePostAgeUpStep === 'baby'
   const showSchoolModal = activePostAgeUpStep === 'school'
   const showHousingModal = activePostAgeUpStep === 'housing'
@@ -171,8 +181,21 @@ export default function App() {
   }
 
   const handleUpdateCharacter = (next: CharacterProfile) => {
-    if (activeCharacter?.isAlive && !next.isAlive) {
-      const finalized = finalizeCharacterDeath(next)
+    let candidate = next
+    if (
+      candidate.isAlive &&
+      candidate.age >= STRESS_CHILDHOOD_CUTOFF_AGE &&
+      getCharacterStress(candidate) >= STRESS_BREAKDOWN_THRESHOLD &&
+      candidate.lastStressBreakdownAge !== candidate.age
+    ) {
+      candidate = evaluateStressBreakingPoint(candidate, {
+        trigger: 'mid_year',
+        age: candidate.age,
+      }).character
+    }
+
+    if (activeCharacter?.isAlive && !candidate.isAlive) {
+      const finalized = finalizeCharacterDeath(candidate)
       setActiveCharacter(finalized)
       setIsHoldingCourtForArrest(false)
       setCurrentTab('life')
@@ -181,7 +204,7 @@ export default function App() {
       setIsDeathModalOpen(true)
       return
     }
-    setActiveCharacter(next)
+    setActiveCharacter(candidate)
   }
 
   const handleAgeUp = () => {
@@ -189,6 +212,7 @@ export default function App() {
       !activeCharacter ||
       !activeCharacter.isAlive ||
       isDeathModalOpen ||
+      activeCharacter.pendingStressBreakdown ||
       pendingEventQueue.length > 0 ||
       schoolMilestone ||
       isAdmissionsModalOpen ||
@@ -297,10 +321,31 @@ export default function App() {
       return
     }
 
+    let nextCharacter = activeCharacter
+    if (
+      nextCharacter.isAlive &&
+      nextCharacter.age >= STRESS_CHILDHOOD_CUTOFF_AGE &&
+      getCharacterStress(nextCharacter) >= STRESS_BREAKDOWN_THRESHOLD &&
+      nextCharacter.lastStressBreakdownAge !== nextCharacter.age
+    ) {
+      nextCharacter = evaluateStressBreakingPoint(nextCharacter, {
+        trigger: 'mid_year',
+        age: nextCharacter.age,
+      }).character
+      if (!nextCharacter.isAlive) {
+        const finalized = finalizeCharacterDeath(nextCharacter)
+        setActiveCharacter(finalized)
+        clearPostAgeUpQueues()
+        setIsDeathModalOpen(true)
+        return
+      }
+      setActiveCharacter(nextCharacter)
+    }
+
     const remaining = pendingEventQueue
       .slice(1)
       .filter((queued) =>
-        isQueuedEventStillValid(activeCharacter, queued, {
+        isQueuedEventStillValid(nextCharacter, queued, {
           incarceratedThisYear: yearlyEventIncarcerated,
         })
       )
@@ -432,6 +477,19 @@ export default function App() {
                     </button>
                   )}
 
+                  {activeCharacter.isAlive && isStressExhaustionLocked(activeCharacter) && (
+                    <button
+                      type="button"
+                      onClick={() => setIsStressModalOpen(true)}
+                      className="w-full rounded-xl border-2 border-slate-900 bg-rose-100 hover:bg-rose-200 px-2.5 py-1.5 shadow-[1.5px_1.5px_0_#0f172a] flex items-center justify-between gap-2 text-[11px] font-black text-rose-950 transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">
+                        🔥 Burnout Lock (Stress {getCharacterStress(activeCharacter)}/100) • Unwind below 90
+                      </span>
+                      <span className="shrink-0 underline">Details →</span>
+                    </button>
+                  )}
+
                   <VitalityCard
                     stats={activeCharacter.stats}
                     onSelectStress={() => setIsStressModalOpen(true)}
@@ -444,6 +502,7 @@ export default function App() {
                       fullWidth
                       onClick={handleAgeUp}
                       disabled={
+                        !!activeCharacter.pendingStressBreakdown ||
                         pendingEventQueue.length > 0 ||
                         !!schoolMilestone ||
                         isAdmissionsModalOpen ||
@@ -748,6 +807,90 @@ export default function App() {
             }
             continueLabel="Step Into Freedom"
             continueVariant="emerald"
+          />
+        )
+      })()}
+
+      {/* 100-Stress Breaking Point Modal */}
+      {showStressBreakdownModal && activeCharacter?.pendingStressBreakdown && (() => {
+        const notice = activeCharacter.pendingStressBreakdown
+        const canVisitDoctor =
+          notice.triggeredHeartCondition &&
+          activeCharacter.age >= 6 &&
+          !isCurrentlyIncarcerated(activeCharacter)
+        const canUnwindInActivities =
+          activeCharacter.age >= ACTIVITIES_MIN_AGE &&
+          !isCurrentlyIncarcerated(activeCharacter)
+
+        const breakdownDeltas: CustomStatDelta[] = []
+        if (notice.erBillPaid > 0) {
+          breakdownDeltas.push({
+            label: 'ER Urgent Care',
+            delta: `-$${notice.erBillPaid.toLocaleString()}`,
+            color: 'rose',
+          })
+        }
+        if (notice.triggeredHeartCondition) {
+          breakdownDeltas.push({
+            label: 'Medical Alert',
+            delta: 'Tired Heart',
+            color: 'rose',
+          })
+        }
+        breakdownDeltas.push({
+          label: 'Burnout Lock',
+          delta: 'Unwind < 90',
+          color: 'amber',
+        })
+
+        const closeBreakdown = () => {
+          setActiveCharacter((prev) => (prev ? acknowledgeStressBreakdown(prev) : prev))
+        }
+
+        return (
+          <ActionOutcomeModal
+            isOpen={true}
+            onClose={closeBreakdown}
+            title={notice.title}
+            subtitle={notice.subtitle}
+            icon="🚨"
+            message={notice.message}
+            statEffects={notice.statEffects}
+            customDeltas={breakdownDeltas}
+            alertCallout={
+              notice.falloutDetails.length > 0
+                ? {
+                    title: 'Breaking Point Fallout',
+                    message: notice.falloutDetails.map((line) => `• ${line}`).join('\n'),
+                    variant: 'rose',
+                  }
+                : undefined
+            }
+            secondaryAction={
+              canVisitDoctor
+                ? {
+                    label: 'Visit Doctor',
+                    variant: 'rose',
+                    onClick: () => {
+                      closeBreakdown()
+                      setCurrentTab('menu')
+                      setMenuView('healthcare')
+                    },
+                  }
+                : canUnwindInActivities
+                  ? {
+                      label: 'Unwind (Activities)',
+                      variant: 'emerald',
+                      onClick: () => {
+                        closeBreakdown()
+                        setCurrentTab('menu')
+                        setMenuView('activities')
+                      },
+                    }
+                  : undefined
+            }
+            continueLabel="Acknowledge"
+            continueVariant="slate"
           />
         )
       })()}

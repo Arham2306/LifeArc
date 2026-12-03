@@ -24,7 +24,14 @@ import {
   isCurrentlyIncarcerated,
   isOnProbation,
 } from '../../crime/services/crimeSelectors'
-import { evaluateAnnualStressForYear } from '../../character/services/stressService'
+import {
+  STRESS_BREAKDOWN_THRESHOLD,
+  STRESS_CHILDHOOD_CUTOFF_AGE,
+  STRESS_EXHAUSTION_UNLOCK_THRESHOLD,
+  evaluateAnnualStressForYear,
+  evaluateStressBreakingPoint,
+  getCharacterStress,
+} from '../../character/services/stressService'
 import { progressCrimeForYear } from '../../crime/services/crimeYearService'
 import { progressEducationForYear } from '../../education/services/educationService'
 import { progressCareerForYear } from '../../career/services/careerService'
@@ -800,9 +807,37 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     combinedChanges
   );
 
+  // Evaluate 100-Stress Breaking Point after annual stat changes when still alive
+  let resolvedAged = aged;
+  if (
+    resolvedAged.isAlive &&
+    nextAge >= STRESS_CHILDHOOD_CUTOFF_AGE &&
+    getCharacterStress(resolvedAged) >= STRESS_BREAKDOWN_THRESHOLD
+  ) {
+    const breakingPoint = evaluateStressBreakingPoint(resolvedAged, {
+      trigger: 'age_up',
+      age: nextAge,
+    });
+    resolvedAged = breakingPoint.character;
+    if (!resolvedAged.isAlive) {
+      return finishAgeUp(character, resolvedAged);
+    }
+  } else if (resolvedAged.isAlive) {
+    const recoveredStress = getCharacterStress(resolvedAged);
+    resolvedAged = {
+      ...resolvedAged,
+      consecutivePeakStressYears: 0,
+      pendingStressBreakdown: null,
+      ...(recoveredStress < STRESS_EXHAUSTION_UNLOCK_THRESHOLD &&
+      resolvedAged.stressExhaustionLocked
+        ? { stressExhaustionLocked: false }
+        : {}),
+    };
+  }
+
   // Check if the character died from 0 health or natural old age
-  const diedOfOldAge = aged.isAlive && rollNaturalOldAgeDeath(nextAge, aged.stats.health);
-  if (!aged.isAlive || diedOfOldAge) {
+  const diedOfOldAge = resolvedAged.isAlive && rollNaturalOldAgeDeath(nextAge, resolvedAged.stats.health);
+  if (!resolvedAged.isAlive || diedOfOldAge) {
     const nonHousingHealthDelta =
       (yearlyChanges.health ?? 0) +
       (eduEffects.health ?? 0) +
@@ -812,7 +847,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     const survivedWithoutHousingLoss =
       Math.round(character.stats.health + nonHousingHealthDelta) > 0;
     const homelessnessDecisiveDeath =
-      !aged.isAlive &&
+      !resolvedAged.isAlive &&
       !diedOfOldAge &&
       !heartDecisive &&
       housingYear.healthDelta < 0 &&
@@ -824,7 +859,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
         ? 'A tired heart'
         : homelessnessDecisiveDeath
           ? HOMELESSNESS_DEATH_CAUSE
-          : aged.causeOfDeath || 'Succumbed to poor health';
+          : resolvedAged.causeOfDeath || 'Succumbed to poor health';
 
     const deathEvent: LifeEvent = {
       id: createId(),
@@ -837,15 +872,16 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     };
 
     return finishAgeUp(character, {
-      ...aged,
+      ...resolvedAged,
       isAlive: false,
       causeOfDeath: cause,
-      stats: { ...aged.stats, health: 0 },
-      timeline: [...aged.timeline, deathEvent],
+      stats: { ...resolvedAged.stats, health: 0 },
+      pendingStressBreakdown: null,
+      timeline: [...resolvedAged.timeline, deathEvent],
     });
   }
 
-  return finishAgeUp(character, aged);
+  return finishAgeUp(character, resolvedAged);
 }
 
 /**

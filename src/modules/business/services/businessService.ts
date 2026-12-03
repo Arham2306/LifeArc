@@ -14,6 +14,10 @@ import { getBusinessTemplateById } from '../data/businessCatalog';
 import { createId } from '../../../utils/id';
 import { stampPlayerNetWorth } from '../../assets/services/assetService';
 import {
+  STRESS_EXHAUSTION_LOCK_MESSAGE,
+  isStressExhaustionLocked,
+} from '../../character/services/stressService';
+import {
   evaluateBusinessConsequence,
   resolveBusinessManagementCapability,
   type BusinessConsequenceDecision,
@@ -1176,6 +1180,17 @@ export function executeBusinessAction(
       character,
       success: false,
       message: 'Executive business actions are unavailable while incarcerated.',
+    };
+  }
+  if (
+    (actionType === 'open_branch' || actionType === 'downsize_workers') &&
+    isStressExhaustionLocked(character)
+  ) {
+    return {
+      business,
+      character,
+      success: false,
+      message: STRESS_EXHAUSTION_LOCK_MESSAGE,
     };
   }
   const currentYear = character.birthYear + character.age;

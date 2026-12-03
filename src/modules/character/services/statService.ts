@@ -147,6 +147,15 @@ export function applyEffects(character: CharacterProfile, effects: StatEffects):
   // Check if health dropped to 0
   const diedFromHealth = character.isAlive && stats.health <= 0;
 
+  let nextStressExhaustionLocked = character.stressExhaustionLocked;
+  if (stats.stress !== undefined) {
+    if (stats.stress >= 100 && character.age >= 12) {
+      nextStressExhaustionLocked = true;
+    } else if (stats.stress < 90 && character.stressExhaustionLocked) {
+      nextStressExhaustionLocked = false;
+    }
+  }
+
   return {
     character: stampPlayerNetWorth({
       ...character,
@@ -160,6 +169,9 @@ export function applyEffects(character: CharacterProfile, effects: StatEffects):
       causeOfDeath: diedFromHealth
         ? character.causeOfDeath || 'Succumbed to poor health'
         : character.causeOfDeath,
+      ...(nextStressExhaustionLocked !== undefined
+        ? { stressExhaustionLocked: nextStressExhaustionLocked }
+        : {}),
     }),
     applied,
   };

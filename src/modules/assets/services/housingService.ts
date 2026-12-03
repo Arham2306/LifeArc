@@ -317,6 +317,7 @@ export function getHousingSummary(character: CharacterProfile): HousingSummary {
 export type PostAgeUpModalStep =
   | 'death'
   | 'prison_release'
+  | 'stress_breakdown'
   | 'baby'
   | 'school'
   | 'admissions'
@@ -327,6 +328,7 @@ export type PostAgeUpModalStep =
 export interface PostAgeUpQueueFlags {
   isDeathOpen: boolean;
   hasPrisonReleaseNotice?: boolean;
+  hasStressBreakdown?: boolean;
   hasBabyNotice: boolean;
   hasSchoolNotice: boolean;
   isAdmissionsOpen: boolean;
@@ -345,6 +347,7 @@ export function resolvePostAgeUpModalStep(
 ): PostAgeUpModalStep | null {
   if (flags.isDeathOpen) return 'death';
   if (flags.hasPrisonReleaseNotice) return 'prison_release';
+  if (flags.hasStressBreakdown) return 'stress_breakdown';
   if (flags.hasBabyNotice) return 'baby';
   if (flags.hasSchoolNotice) return 'school';
   if (flags.isAdmissionsOpen) return 'admissions';

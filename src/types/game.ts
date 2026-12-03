@@ -170,6 +170,18 @@ export interface PersonProfile {
   personalityArchetype?: 'class_clown' | 'studious' | 'popular' | 'rebel' | 'quiet' | 'athletic';
 }
 
+export interface StressBreakdownNotice {
+  trigger: 'mid_year' | 'age_up';
+  title: string;
+  subtitle: string;
+  message: string;
+  erBillPaid: number;
+  triggeredHeartCondition: boolean;
+  falloutDetails: string[];
+  statEffects: StatEffects;
+  fatal?: boolean;
+}
+
 export interface CharacterProfile {
   id: string;
   firstName: string;
@@ -228,6 +240,14 @@ export interface CharacterProfile {
   seenEventIds: string[];
   /** Canonical NPC Autonomy Engine world state (Schema Version 2). */
   worldState?: WorldSimulationState;
+  /** True once player hits 100 Stress; blocks high-strain actions until Stress drops below 90. */
+  stressExhaustionLocked?: boolean;
+  /** Consecutive Age-Up transitions finished at 100 Stress. */
+  consecutivePeakStressYears?: number;
+  /** Last age at which a mid-year or age-up 100-Stress breakdown triggered. */
+  lastStressBreakdownAge?: number;
+  /** Pending 100-Stress Breaking Point modal payload awaiting player acknowledgment. */
+  pendingStressBreakdown?: StressBreakdownNotice | null;
 }
 
 export type LifeEventCategory =

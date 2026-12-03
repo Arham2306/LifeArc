@@ -1,6 +1,10 @@
 import type { CharacterProfile, LifeEvent } from '../../../types/game';
 import { createId } from '../../../utils/id';
 import { applyEffects } from '../../character/services/statService';
+import {
+  STRESS_EXHAUSTION_LOCK_MESSAGE,
+  isStressExhaustionLocked,
+} from '../../character/services/stressService';
 import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import { progressAddictionsAndClaimsForYear } from './addictionService';
 import {
@@ -128,6 +132,14 @@ export function performMindBodyAction(
       character,
       action.name,
       `${action.name} unlocks at Age ${action.minAge}.`
+    );
+  }
+
+  if (actionId === 'gym_workout' && isStressExhaustionLocked(character)) {
+    return blockedResult(
+      character,
+      'Burnout Lock',
+      STRESS_EXHAUSTION_LOCK_MESSAGE
     );
   }
 

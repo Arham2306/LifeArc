@@ -1,6 +1,13 @@
-import type { CharacterProfile, LifeEvent } from '../../../types/game';
+import type {
+  CharacterProfile,
+  LifeEvent,
+  StatEffects,
+  StressBreakdownNotice,
+} from '../../../types/game';
 import { createId } from '../../../utils/id';
+import { stampPlayerNetWorth } from '../../assets/services/assetService';
 import type { ActiveBusinessProfile } from '../../business/types';
+import type { CareerHistoryEntry } from '../../career/types';
 import {
   calculatePersonalLiabilitiesForUnderwriting,
   estimateAnnualUnderwritingIncome,
@@ -10,6 +17,10 @@ import {
   isOnProbation,
 } from '../../crime/services/crimeSelectors';
 import type { SchoolStage } from '../../education/types';
+import {
+  applyStressInducedHeartCondition,
+  hasUntreatedHeartCondition,
+} from '../../healthcare/services/healthcareService';
 
 export type StressTierId = 'calm' | 'strained' | 'high' | 'burnout';
 
@@ -67,6 +78,11 @@ export interface StressYearResult {
 
 export const STRESS_CHILDHOOD_CAP = 30;
 export const STRESS_CHILDHOOD_CUTOFF_AGE = 12;
+export const STRESS_BREAKDOWN_THRESHOLD = 100;
+export const STRESS_EXHAUSTION_UNLOCK_THRESHOLD = 90;
+export const STRESS_HEART_ATTACK_DEATH_CAUSE = 'Stress-induced heart attack';
+export const STRESS_EXHAUSTION_LOCK_MESSAGE =
+  'You are completely burned out (Stress 90+). Unwind with rest, meditation, hobbies, or therapy before taking on heavy strain.';
 
 const HIGHER_ED_STAGES: ReadonlySet<SchoolStage> = new Set([
   'university',
@@ -159,10 +175,10 @@ export function computeStressDrivers(
     },
   ];
 
-  // Education workload & academic standing
+  // Education workload & academic standing (suspended while incarcerated)
   const isEnrolled = SCHOOL_STAGES.has(context.educationStage);
   const isHigherEd = HIGHER_ED_STAGES.has(context.educationStage);
-  if (isEnrolled) {
+  if (isEnrolled && !context.isIncarceratedForYear) {
     const courseworkDelta = isHigherEd
       ? 8
       : context.educationStage === 'high_school'
@@ -202,8 +218,8 @@ export function computeStressDrivers(
     }
   }
 
-  // Career, unemployment & business workload
-  if (context.hasActiveJob) {
+  // Career, unemployment & business workload (suspended while incarcerated)
+  if (context.hasActiveJob && !context.isIncarceratedForYear) {
     const jobStress =
       context.jobSalary >= 120000 ? 13 : context.jobSalary >= 50000 ? 9 : 6;
     drivers.push({
@@ -245,7 +261,7 @@ export function computeStressDrivers(
     });
   }
 
-  if (context.business) {
+  if (context.business && !context.isIncarceratedForYear) {
     const extraBranches = Math.max(0, (context.business.locationsCount || 1) - 1);
     drivers.push({
       id: 'business_owner',
@@ -605,5 +621,357 @@ export function evaluateAnnualStressForYear(
     jobPerformanceDelta,
     gradesDelta,
     events,
+  };
+}
+
+const clampStat = (value: number): number =>
+  Math.min(100, Math.max(0, Math.round(value)));
+
+const ACTIVE_STUDENT_STAGES: ReadonlySet<SchoolStage> = new Set([
+  'elementary',
+  'middle_school',
+  'high_school',
+  'university',
+  'professional_school',
+]);
+
+/**
+ * Returns true while a character is locked by burnout exhaustion (Stress >= 100
+ * or locked after hitting 100 until Stress recovers below 90).
+ */
+export function isStressExhaustionLocked(
+  character: Pick<CharacterProfile, 'stats' | 'stressExhaustionLocked'>,
+): boolean {
+  const stress = getCharacterStress(character);
+  if (stress >= STRESS_BREAKDOWN_THRESHOLD) return true;
+  return Boolean(character.stressExhaustionLocked) && stress >= STRESS_EXHAUSTION_UNLOCK_THRESHOLD;
+}
+
+/** Clears the pending 100-Stress Breaking Point modal payload once acknowledged. */
+export function acknowledgeStressBreakdown(character: CharacterProfile): CharacterProfile {
+  return {
+    ...character,
+    pendingStressBreakdown: null,
+  };
+}
+
+/**
+ * Evaluates and applies consequences when a character hits 100 Stress mid-year or on Age Up:
+ * - Immediate Health/Happiness collapse and ER bill ($500–$1,200 when adult and not in prison)
+ * - Locks high-strain actions until Stress drops below 90 (`stressExhaustionLocked`)
+ * - Applies cross-module fallout on Age Up (job performance / firing, grades, partner/parents)
+ * - Fair fatal stress-induced heart attack check only when ignored at low Health, with
+ *   an untreated Tired Heart, or across repeated 100-Stress years
+ * - Otherwise rolls for a non-fatal undiagnosed Tired Heart condition
+ */
+export function evaluateStressBreakingPoint(
+  character: CharacterProfile,
+  options: {
+    trigger: 'mid_year' | 'age_up';
+    age: number;
+    rng?: () => number;
+  },
+): {
+  character: CharacterProfile;
+  triggered: boolean;
+  notice: StressBreakdownNotice | null;
+} {
+  const rng = options.rng ?? Math.random;
+  if (
+    !character.isAlive ||
+    options.age < STRESS_CHILDHOOD_CUTOFF_AGE ||
+    getCharacterStress(character) < STRESS_BREAKDOWN_THRESHOLD
+  ) {
+    return { character, triggered: false, notice: null };
+  }
+
+  if (options.trigger === 'mid_year' && character.lastStressBreakdownAge === options.age) {
+    return {
+      character: character.stressExhaustionLocked
+        ? character
+        : { ...character, stressExhaustionLocked: true },
+      triggered: false,
+      notice: null,
+    };
+  }
+
+  const nextConsecutivePeakYears =
+    options.trigger === 'age_up'
+      ? (character.consecutivePeakStressYears ?? 0) + 1
+      : (character.consecutivePeakStressYears ?? 0);
+
+  const hadUntreatedHeart = hasUntreatedHeartCondition(character);
+
+  const prevHealth = character.stats.health;
+  const prevHappiness = character.stats.happiness;
+  const rawHealthHit = options.trigger === 'mid_year' ? -10 : -6;
+  const rawHappinessHit = options.trigger === 'mid_year' ? -12 : -8;
+  const nextHealth = clampStat(prevHealth + rawHealthHit);
+  const nextHappiness = clampStat(prevHappiness + rawHappinessHit);
+
+  const currentCash = Number.isFinite(character.cash) ? Math.max(0, character.cash) : 0;
+  const erBillPaid =
+    options.age < 16 || isCurrentlyIncarcerated(character)
+      ? 0
+      : Math.min(currentCash, Math.round(500 + rng() * 700));
+  const nextCash = Math.max(0, currentCash - erBillPaid);
+
+  const appliedEffects: StatEffects = {};
+  if (nextHealth !== prevHealth) appliedEffects.health = nextHealth - prevHealth;
+  if (nextHappiness !== prevHappiness) appliedEffects.happiness = nextHappiness - prevHappiness;
+  if (erBillPaid > 0) appliedEffects.cash = -erBillPaid;
+
+  const falloutDetails: string[] = [];
+  let updatedCareer = character.career;
+  let updatedOccupation = character.occupation;
+  let updatedEducation = character.education;
+  let updatedPartner = character.partner;
+  let updatedRelationships = character.relationships;
+  let updatedParents = character.parents;
+
+  if (options.trigger === 'age_up') {
+    if (character.career?.currentJob) {
+      const job = character.career.currentJob;
+      const nextPerf = clampStat(job.performance - 15);
+      if (nextPerf !== job.performance) {
+        appliedEffects.jobPerformance = nextPerf - job.performance;
+      }
+      if (nextPerf < 15) {
+        const firedEntry: CareerHistoryEntry = {
+          id: createId(),
+          jobId: job.jobId,
+          title: job.title,
+          companyName: job.companyName,
+          type: job.type,
+          startAge: job.hiredAge,
+          endAge: options.age,
+          finalSalary: job.salary,
+          reasonForLeaving: 'fired',
+        };
+        updatedCareer = {
+          ...character.career,
+          currentJob: null,
+          history: [...character.career.history, firedEntry],
+        };
+        if (!character.business) {
+          updatedOccupation = 'Unemployed';
+        }
+        falloutDetails.push(`Fired from ${job.companyName} after burning out on the job.`);
+      } else {
+        updatedCareer = {
+          ...character.career,
+          currentJob: {
+            ...job,
+            performance: nextPerf,
+          },
+        };
+        falloutDetails.push('Burnout tanked your work performance (-15%).');
+      }
+    }
+
+    if (ACTIVE_STUDENT_STAGES.has(character.education.currentStage)) {
+      const nextGrades = clampStat(character.education.grades - 10);
+      if (nextGrades !== character.education.grades) {
+        appliedEffects.grades = nextGrades - character.education.grades;
+      }
+      updatedEducation = {
+        ...character.education,
+        grades: nextGrades,
+      };
+      falloutDetails.push('Exhaustion dragged down your grades (-10%).');
+    }
+
+    const activeLivingPartner =
+      character.partner ??
+      character.relationships.find(
+        (r) =>
+          (r.relationshipType === 'partner' || r.relationshipType === 'spouse') &&
+          r.age >= 0,
+      ) ??
+      null;
+
+    if (activeLivingPartner) {
+      const nextRel = clampStat(activeLivingPartner.relationship - 12);
+      if (character.partner) {
+        updatedPartner = {
+          ...character.partner,
+          relationship: nextRel,
+        };
+      }
+      updatedRelationships = character.relationships.map((rel) =>
+        rel.id === activeLivingPartner.id ? { ...rel, relationship: nextRel } : rel,
+      );
+      falloutDetails.push(
+        `Snapped at ${activeLivingPartner.firstName} under pressure (-12 Relationship).`,
+      );
+    } else if (character.parents.father.isAlive || character.parents.mother.isAlive) {
+      const fatherAlive = character.parents.father.isAlive;
+      const motherAlive = character.parents.mother.isAlive;
+      updatedParents = {
+        ...character.parents,
+        father: fatherAlive
+          ? {
+              ...character.parents.father,
+              relationship: clampStat(character.parents.father.relationship - 10),
+            }
+          : character.parents.father,
+        mother: motherAlive
+          ? {
+              ...character.parents.mother,
+              relationship: clampStat(character.parents.mother.relationship - 10),
+            }
+          : character.parents.mother,
+      };
+      appliedEffects.parents = -10;
+      falloutDetails.push('Strained your relationship with your parents (-10 Parents).');
+    }
+  }
+
+  let updatedChar: CharacterProfile = {
+    ...character,
+    occupation: updatedOccupation,
+    cash: nextCash,
+    stats: {
+      ...character.stats,
+      health: nextHealth,
+      happiness: nextHappiness,
+    },
+    career: updatedCareer,
+    education: updatedEducation,
+    partner: updatedPartner,
+    relationships: updatedRelationships,
+    parents: updatedParents,
+    stressExhaustionLocked: true,
+    lastStressBreakdownAge: options.age,
+    consecutivePeakStressYears: nextConsecutivePeakYears,
+  };
+
+  // Fatal stress-induced heart attack check (only when danger is ignored or health hits 0)
+  const fatalEligible =
+    nextHealth <= 0 ||
+    nextHealth < 25 ||
+    (hadUntreatedHeart && (nextConsecutivePeakYears >= 2 || nextHealth < 45)) ||
+    (nextConsecutivePeakYears >= 3 && options.age >= 35);
+
+  let isFatal = false;
+  if (fatalEligible) {
+    if (nextHealth <= 0) {
+      isFatal = true;
+    } else {
+      const fatalChance = Math.min(
+        0.85,
+        0.25 +
+          (hadUntreatedHeart ? 0.25 : 0) +
+          (nextHealth < 25 ? 0.2 : 0) +
+          (nextConsecutivePeakYears >= 3 ? 0.15 : 0) +
+          (options.age >= 50 ? 0.1 : 0),
+      );
+      isFatal = rng() < fatalChance;
+    }
+  }
+
+  const eventYear = character.birthYear + options.age;
+
+  if (isFatal) {
+    const collapseEvent: LifeEvent = {
+      id: createId(),
+      age: options.age,
+      year: eventYear,
+      title: 'Fatal Stress Collapse',
+      message:
+        'At 100 Stress, your body gave out under relentless overload and triggered a fatal heart attack.',
+      category: 'misfortune',
+      icon: '💔',
+    };
+    const deathEvent: LifeEvent = {
+      id: createId(),
+      age: options.age,
+      year: eventYear,
+      title: 'Rest in Peace',
+      message: `You died at age ${options.age}. Cause of death: ${STRESS_HEART_ATTACK_DEATH_CAUSE}.`,
+      category: 'misfortune',
+      icon: '🪦',
+    };
+    const fatalNotice: StressBreakdownNotice = {
+      trigger: options.trigger,
+      title: 'Breaking Point!',
+      subtitle: `Age ${options.age} • Fatal Stress Collapse`,
+      message: `Chronic overload led to a ${STRESS_HEART_ATTACK_DEATH_CAUSE.toLowerCase()}.`,
+      erBillPaid,
+      triggeredHeartCondition: false,
+      falloutDetails,
+      statEffects: appliedEffects,
+      fatal: true,
+    };
+
+    const deceased = stampPlayerNetWorth({
+      ...updatedChar,
+      isAlive: false,
+      causeOfDeath: STRESS_HEART_ATTACK_DEATH_CAUSE,
+      stats: { ...updatedChar.stats, health: 0 },
+      pendingStressBreakdown: null,
+      timeline: [...updatedChar.timeline, collapseEvent, deathEvent],
+    });
+
+    return {
+      character: deceased,
+      triggered: true,
+      notice: fatalNotice,
+    };
+  }
+
+  // Non-fatal medical risk: chance of undiagnosed Tired Heart
+  let triggeredHeartCondition = false;
+  const heartChance = options.age >= 40 ? 0.5 : 0.35;
+  if (rng() < heartChance) {
+    const heartRes = applyStressInducedHeartCondition(updatedChar, options.age);
+    if (heartRes.acquired) {
+      updatedChar = heartRes.character;
+      triggeredHeartCondition = true;
+      falloutDetails.push(
+        'Developed symptoms of a Tired Heart — visit the Doctor to get checked.',
+      );
+    }
+  }
+
+  const billText =
+    erBillPaid > 0 ? ` Emergency urgent care cost $${erBillPaid.toLocaleString()}.` : '';
+  const summaryMessage =
+    `You pushed yourself to 100 Stress and hit a breaking point.${billText} Heavy strain actions are locked until you unwind Stress below 90.`;
+
+  const notice: StressBreakdownNotice = {
+    trigger: options.trigger,
+    title: 'Breaking Point!',
+    subtitle: `Stress 100/100 • Burnout Collapse`,
+    message: summaryMessage,
+    erBillPaid,
+    triggeredHeartCondition,
+    falloutDetails,
+    statEffects: appliedEffects,
+  };
+
+  const breakdownEvent: LifeEvent = {
+    id: createId(),
+    age: options.age,
+    year: eventYear,
+    title: 'Breaking Point!',
+    message:
+      falloutDetails.length > 0
+        ? `${summaryMessage} ${falloutDetails.join(' ')}`
+        : summaryMessage,
+    category: 'health',
+    icon: '🚨',
+  };
+
+  const finalized = stampPlayerNetWorth({
+    ...updatedChar,
+    pendingStressBreakdown: notice,
+    timeline: [...updatedChar.timeline, breakdownEvent],
+  });
+
+  return {
+    character: finalized,
+    triggered: true,
+    notice,
   };
 }

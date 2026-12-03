@@ -18,6 +18,10 @@ import {
 } from '../data/jobCatalog';
 import { getPromotionLadderForJob } from '../data/careerLadders';
 import { applyEffects } from '../../character/services/statService';
+import {
+  STRESS_EXHAUSTION_LOCK_MESSAGE,
+  isStressExhaustionLocked,
+} from '../../character/services/stressService';
 import { resolveCharacterOccupation } from '../../character/services/occupationService';
 import {
   evaluateEmploymentConsequence,
@@ -1112,6 +1116,18 @@ export function performWorkHarder(
   }
   const blocked = getWorkplaceActionBlock(character, currentJob);
   if (blocked) return blocked;
+
+  if (isStressExhaustionLocked(character)) {
+    return {
+      character,
+      title: 'Burnout Lock',
+      subtitle: `${currentJob.title} • ${currentJob.companyName}`,
+      message: STRESS_EXHAUSTION_LOCK_MESSAGE,
+      icon: '🔥',
+      appliedEffects: {},
+      isSuccess: false,
+    };
+  }
 
   if (character.career.yearActions?.workedHarder) {
     return {

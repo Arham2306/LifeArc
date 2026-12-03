@@ -36,6 +36,10 @@ import {
 } from '../data/professionalSchools'
 import { applyEffects } from '../../character/services/statService'
 import {
+  STRESS_EXHAUSTION_LOCK_MESSAGE,
+  isStressExhaustionLocked,
+} from '../../character/services/stressService'
+import {
   evaluateEducationConsequence,
   type EducationConsequenceDecision,
 } from '../../crime/data/crimeConsequences'
@@ -1351,6 +1355,20 @@ export interface StudentActionResult {
  */
 export function performStudyHarder(character: CharacterProfile): StudentActionResult {
   const { education: edu, age, birthYear } = character;
+
+  if (isStressExhaustionLocked(character)) {
+    return {
+      character,
+      outcome: {
+        title: 'Burnout Lock',
+        subtitle: `${edu.schoolName || 'School'} • Stress Overload`,
+        message: STRESS_EXHAUSTION_LOCK_MESSAGE,
+        icon: '🔥',
+        appliedEffects: {},
+      },
+    };
+  }
+
   const currentCount = getStudyHarderCount(edu.yearActions);
 
   if (currentCount >= MAX_STUDY_HARDER_PER_YEAR) {

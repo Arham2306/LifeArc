@@ -139,6 +139,79 @@ export function openConditions(character: CharacterProfile): ConditionRecord[] {
   );
 }
 
+/** Returns true when the character carries an undiagnosed or unenrolled Tired Heart condition. */
+export function hasUntreatedHeartCondition(character: CharacterProfile): boolean {
+  return openConditions(character).some(
+    (entry) =>
+      entry.catalogId === 'heart' &&
+      (entry.status === 'undiagnosed' || !entry.enrolled),
+  );
+}
+
+/**
+ * Adds an undiagnosed Tired Heart condition caused by severe 100-Stress collapse,
+ * respecting the 2-open-condition cap and never duplicating an existing open heart concern.
+ */
+export function applyStressInducedHeartCondition(
+  character: CharacterProfile,
+  acquiredAtAge: number,
+): { character: CharacterProfile; acquired: boolean } {
+  if (!character.isAlive || character.stats.health <= 0 || acquiredAtAge < DOCTOR_MIN_AGE) {
+    return { character, acquired: false };
+  }
+
+  const open = openConditions(character);
+  const openIds = new Set(open.map((entry) => entry.catalogId));
+  if (openIds.has('heart')) {
+    return { character, acquired: false };
+  }
+
+  let conditions = rawConditions(character);
+  if (open.length >= OPEN_CONDITION_CAP) {
+    const victimId = TEMPORARY_LOWEST_FIRST.find((id) => openIds.has(id));
+    if (!victimId) {
+      return { character, acquired: false };
+    }
+    let displaced = false;
+    conditions = trimClosed(
+      conditions.map((entry) => {
+        if (
+          displaced ||
+          !isValidCondition(entry) ||
+          entry.status === 'closed' ||
+          entry.catalogId !== victimId
+        ) {
+          return entry;
+        }
+        displaced = true;
+        return {
+          ...entry,
+          status: 'closed' as const,
+          closedAtAge: acquiredAtAge,
+          closure: 'displaced' as const,
+        };
+      }),
+    );
+    if (!displaced) {
+      return { character, acquired: false };
+    }
+  }
+
+  const nextConditions = [...conditions, newCondition('heart', acquiredAtAge)];
+  const nextHealthcare: PlayerHealthcare = {
+    conditions: nextConditions as ConditionRecord[],
+    visits: rawVisits(character) as VisitRecord[],
+  };
+
+  return {
+    character: {
+      ...character,
+      healthcare: nextHealthcare,
+    },
+    acquired: true,
+  };
+}
+
 function previewHealth(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
