@@ -9,17 +9,18 @@ import {
   GraduationCap,
 } from 'lucide-react'
 import type { CharacterProfile } from '../../../types/game'
-import type { ActionOutcomeNotice, ActiveSchoolStage, StudyPace } from '../types'
+import type { ActionOutcomeNotice, ActiveSchoolStage } from '../types'
 import { SCHOOL_STAGE_CONFIG, getLetterGradeMeta } from '../data/schools'
 import { getTuitionFundingMeta, UNIVERSITY_YEAR_LABELS } from '../data/majors'
 import { getProfessionalSchoolById } from '../data/professionalSchools'
 import {
   ACADEMIC_PREP_COST,
   ACADEMIC_PREP_GRADE_CAP,
-  STUDY_PACE_META,
+  MAX_STUDY_HARDER_PER_YEAR,
   enrollInProfessionalSchool,
   enrollInUniversity,
   getAcademicWorkloadSummary,
+  getStudyHarderCount,
   joinOrTryoutActivity,
   performAskForTutor,
   performDropOut,
@@ -28,7 +29,6 @@ import {
   practiceActivity,
   quitActivity,
   repayStudentLoan,
-  setStudyPace,
   takeAcademicPrepCourse,
 } from '../services/educationService'
 import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors'
@@ -96,8 +96,9 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
     : null;
 
   const gradeMeta = getLetterGradeMeta(education.grades);
-  const activePace: StudyPace = education.studyPace ?? 'steady';
-  const activePaceMeta = STUDY_PACE_META[activePace];
+  const studyHarderUsed = getStudyHarderCount(education.yearActions);
+  const studyHarderRemaining = Math.max(0, MAX_STUDY_HARDER_PER_YEAR - studyHarderUsed);
+  const studyHarderMaxed = studyHarderUsed >= MAX_STUDY_HARDER_PER_YEAR;
   const workload = getAcademicWorkloadSummary(character);
   const failingBar = workload.passingThreshold ?? 50;
   const isOnAcademicProbation = (education.academicProbationYears ?? 0) > 0;
@@ -127,7 +128,7 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
   const quarterLoanPay = Math.max(1, Math.min(studentDebt, Math.round(studentDebt * 0.25)));
 
   const handleStudyHarder = () => {
-    if (!isActiveStudent || education.yearActions.studiedHard) return;
+    if (!isActiveStudent || studyHarderMaxed) return;
     const result = performStudyHarder(character);
     onUpdateCharacter(result.character);
     setOutcomeNotice(result.outcome);
@@ -353,7 +354,7 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
             <div className="rounded-2xl border-2 border-rose-800 bg-rose-50 px-3.5 py-2.5 flex items-center gap-2.5 shadow-[2px_2px_0_#881337]">
               <AlertTriangle className="w-5 h-5 text-rose-600 stroke-[2.5] flex-shrink-0" />
               <p className="text-[11px] font-bold text-rose-950 leading-snug">
-                <span className="font-black">Academic Warning:</span> Grades are below the {failingBar}% threshold. Raise your Study Pace, study harder, or ask for a tutor before aging up!
+                <span className="font-black">Academic Warning:</span> Grades are below the {failingBar}% threshold. Use Study Harder (up to 3x/yr) or ask for a tutor before aging up!
               </p>
             </div>
           )}
@@ -385,44 +386,31 @@ export const SchoolScreen: React.FC<SchoolScreenProps> = ({
               />
             </div>
 
-            {/* Study Pace Selector & Workload Context */}
+            {/* Study Harder & Workload Context */}
             <div className="pt-2 border-t border-slate-200 flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  Study Pace
+                  Study Harder
                 </span>
-                <span className="text-[10px] font-bold text-slate-500 truncate">
-                  {activePaceMeta.shortDesc}
+                <span className="text-[10px] font-bold text-slate-500">
+                  {studyHarderUsed}/{MAX_STUDY_HARDER_PER_YEAR} this year
                 </span>
               </div>
-              <div
-                role="group"
-                aria-label="Study Pace"
-                className="grid grid-cols-3 gap-1 bg-white border-2 border-slate-900 rounded-xl p-1"
+              <p className="text-[11px] font-bold text-slate-500 leading-snug">
+                Grades decrease each year unless you study
+              </p>
+              <CartoonButton
+                variant={studyHarderMaxed ? 'slate' : 'emerald'}
+                size="sm"
+                fullWidth
+                disabled={studyHarderMaxed || !character.isAlive}
+                onClick={handleStudyHarder}
+                icon={<span>📖</span>}
               >
-                {(['coast', 'steady', 'grind'] as const).map((paceId) => {
-                  const selected = activePace === paceId;
-                  return (
-                    <button
-                      key={paceId}
-                      type="button"
-                      disabled={!character.isAlive}
-                      onClick={() => onUpdateCharacter(setStudyPace(character, paceId))}
-                      className={`py-1.5 px-2 rounded-lg text-xs font-black transition-colors cursor-pointer whitespace-nowrap ${
-                        selected
-                          ? paceId === 'grind'
-                            ? 'bg-emerald-600 text-white'
-                            : paceId === 'coast'
-                              ? 'bg-sky-500 text-white'
-                              : 'bg-slate-900 text-white'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      {STUDY_PACE_META[paceId].label}
-                    </button>
-                  );
-                })}
-              </div>
+                {studyHarderMaxed
+                  ? `Studied Harder (${MAX_STUDY_HARDER_PER_YEAR}/${MAX_STUDY_HARDER_PER_YEAR} Max)`
+                  : `Study Harder (${studyHarderRemaining} left)`}
+              </CartoonButton>
 
               {(workload.stageRigorLabel ||
                 workload.passingThreshold !== null ||

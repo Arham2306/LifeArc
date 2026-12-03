@@ -13,6 +13,10 @@ import {
   MAX_CONCURRENT_ACTIVITIES,
   getActivityRoleDisplay,
 } from '../data/activities'
+import {
+  MAX_STUDY_HARDER_PER_YEAR,
+  getStudyHarderCount,
+} from '../services/educationService'
 
 interface SchoolActivitiesModalProps {
   isOpen: boolean;
@@ -42,7 +46,9 @@ export const SchoolActivitiesModal: React.FC<SchoolActivitiesModalProps> = ({
   if (!isOpen) return null;
 
   const { education, age } = character;
-  const { studiedHard, slackedOff, askedForTutor } = education.yearActions;
+  const { slackedOff, askedForTutor } = education.yearActions;
+  const studyHarderCount = getStudyHarderCount(education.yearActions);
+  const studyHarderMaxed = studyHarderCount >= MAX_STUDY_HARDER_PER_YEAR;
   const isHighSchool = education.currentStage === 'high_school';
   const isUniversity = education.currentStage === 'university';
   const isProfessional = education.currentStage === 'professional_school';
@@ -80,7 +86,7 @@ export const SchoolActivitiesModal: React.FC<SchoolActivitiesModalProps> = ({
               <span>Academic Actions</span>
             </span>
             <span className="text-[10px] font-bold text-slate-400">
-              1x per year
+              Per school year
             </span>
           </div>
 
@@ -94,17 +100,19 @@ export const SchoolActivitiesModal: React.FC<SchoolActivitiesModalProps> = ({
                     Study Harder
                   </p>
                   <p className="text-[10px] font-bold text-slate-500 leading-tight">
-                    +Grades & Smarts (-Happiness)
+                    +Grades & Smarts (-Happy, +Stress) • {studyHarderCount}/{MAX_STUDY_HARDER_PER_YEAR} this year
                   </p>
                 </div>
               </div>
               <CartoonButton
-                variant={studiedHard ? 'slate' : 'emerald'}
+                variant={studyHarderMaxed ? 'slate' : 'emerald'}
                 size="sm"
-                disabled={studiedHard || !character.isAlive}
+                disabled={studyHarderMaxed || !character.isAlive}
                 onClick={onStudyHarder}
               >
-                {studiedHard ? 'Done' : 'Study'}
+                {studyHarderMaxed
+                  ? `Max (${MAX_STUDY_HARDER_PER_YEAR}/${MAX_STUDY_HARDER_PER_YEAR})`
+                  : `Study (${studyHarderCount}/${MAX_STUDY_HARDER_PER_YEAR})`}
               </CartoonButton>
             </div>
 

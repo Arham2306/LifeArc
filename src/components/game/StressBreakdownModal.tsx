@@ -167,7 +167,7 @@ export const StressBreakdownModal: React.FC<StressBreakdownModalProps> = ({
         <ul className="text-xs font-semibold text-slate-600 space-y-1 leading-snug">
           <li>• Everyday Activities: Meditate (-6), Walk/Jog (-4), Spa (-10), Therapy (-16), or Vacations (-14 to -24).</li>
           <li>• Lifestyle &amp; Social: Hobbies (-3 to -4), Wellness Books (-4), Pets (-2), Hangouts (-2), Outings (-4) &amp; Calm Dates (-6).</li>
-          <li>• Pacing: Switch Study Pace to Coast, Slack Off at work (-6), or host a Company Retreat (-6).</li>
+          <li>• Pacing: Ease off extra Study Harder sessions, Slack Off at work (-6), or host a Company Retreat (-6).</li>
         </ul>
       </div>
     </Modal>

@@ -20,7 +20,6 @@ import { ActionOutcomeModal } from '../../../components/ui/ActionOutcomeModal';
 import { Badge } from '../../../components/ui/Badge';
 import { CartoonButton } from '../../../components/ui/CartoonButton';
 import { Modal } from '../../../components/ui/Modal';
-import { isStatDeltaBeneficial } from '../../../constants/stats';
 import type { CharacterProfile, StatEffects } from '../../../types/game';
 import { isCurrentlyIncarcerated } from '../../crime/services/crimeSelectors';
 import {
@@ -31,7 +30,6 @@ import {
   GYM_MEMBERSHIP_ANNUAL_FEE,
   MARTIAL_ARTS_CATALOG,
   MARTIAL_ARTS_LESSON_FEE,
-  MAX_MARTIAL_ARTS_SESSIONS_PER_YEAR,
   MIND_BODY_ACTIONS,
   MINOR_FREE_CUTOFF_AGE,
   getDietTemplate,
@@ -53,7 +51,6 @@ import {
   CLUBBING_ENTRY_FEE,
   CLUBBING_MIN_AGE,
   CIVIL_ATTORNEY_TIERS,
-  MAX_CLUBBING_PER_YEAR,
   REHAB_TIERS,
   getAddictionTemplate,
   getCivilAttorneyTier,
@@ -82,7 +79,6 @@ import {
   calculateVacationCost,
   drawDriversQuizQuestions,
   evaluateEmigrationEligibility,
-  getAnnualLicenseAttemptsUsed,
   submitDriversLicenseQuiz,
   takeLicenseExam,
   takeVacation,
@@ -129,52 +125,19 @@ interface OutcomeModalState {
   statEffects?: StatEffects;
 }
 
-function formatStatBadges(effects: {
-  health?: number;
-  happiness?: number;
-  smarts?: number;
-  looks?: number;
-  karma?: number;
-  stress?: number;
-}): Array<{ label: string; positive: boolean }> {
-  const chips: Array<{ label: string; positive: boolean }> = [];
-  if (effects.health) {
-    chips.push({
-      label: `${effects.health > 0 ? '+' : ''}${effects.health} Health`,
-      positive: isStatDeltaBeneficial('health', effects.health),
-    });
+function getActionRowClass(options?: {
+  highlighted?: boolean;
+  unavailable?: boolean;
+}): string {
+  const base =
+    'w-full text-left px-3.5 py-3 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between gap-3 group';
+  if (options?.highlighted) {
+    return `${base} border-emerald-600 bg-emerald-50/70`;
   }
-  if (effects.happiness) {
-    chips.push({
-      label: `${effects.happiness > 0 ? '+' : ''}${effects.happiness} Happy`,
-      positive: isStatDeltaBeneficial('happiness', effects.happiness),
-    });
+  if (options?.unavailable) {
+    return `${base} border-slate-200 bg-slate-50/80 opacity-65 hover:bg-slate-100/80`;
   }
-  if (effects.smarts) {
-    chips.push({
-      label: `${effects.smarts > 0 ? '+' : ''}${effects.smarts} Smarts`,
-      positive: isStatDeltaBeneficial('smarts', effects.smarts),
-    });
-  }
-  if (effects.looks) {
-    chips.push({
-      label: `${effects.looks > 0 ? '+' : ''}${effects.looks} Looks`,
-      positive: isStatDeltaBeneficial('looks', effects.looks),
-    });
-  }
-  if (effects.karma) {
-    chips.push({
-      label: `${effects.karma > 0 ? '+' : ''}${effects.karma} Karma`,
-      positive: isStatDeltaBeneficial('karma', effects.karma),
-    });
-  }
-  if (effects.stress) {
-    chips.push({
-      label: `${effects.stress > 0 ? '+' : ''}${effects.stress} Stress`,
-      positive: isStatDeltaBeneficial('stress', effects.stress),
-    });
-  }
-  return chips;
+  return `${base} border-slate-900 bg-white hover:bg-amber-50/70 shadow-[1.5px_2px_0_#0f172a] hover:translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0`;
 }
 
 export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
@@ -267,6 +230,50 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
   };
 
   const handleOpenDriversQuiz = () => {
+    const driversTemplate = LICENSE_CATALOG.find((l) => l.id === 'drivers');
+    const minAge = driversTemplate?.minAge ?? 16;
+    const fee = driversTemplate?.fee ?? 75;
+    if (!character.isAlive) {
+      setOutcome({
+        title: "Driver's License",
+        message: 'This life has already ended.',
+        succeeded: false,
+      });
+      return;
+    }
+    if (character.age < minAge) {
+      setOutcome({
+        title: "Driver's License",
+        message: `Driver's License unlocks at Age ${minAge}.`,
+        succeeded: false,
+      });
+      return;
+    }
+    if (hasLicense(character, 'drivers')) {
+      setOutcome({
+        title: "Driver's License",
+        message: "You already hold a valid Driver's License.",
+        succeeded: false,
+      });
+      return;
+    }
+    if (activities.lastDriversTestAge === character.age) {
+      setOutcome({
+        title: "Driver's License",
+        message: "You already took the Driver's License quiz this year. Try again next year.",
+        succeeded: false,
+      });
+      return;
+    }
+    if (character.cash < fee) {
+      setOutcome({
+        title: "Driver's License",
+        message: `You need $${fee.toLocaleString()} in wallet cash for the DMV exam fee.`,
+        succeeded: false,
+      });
+      return;
+    }
+
     setQuizState((prev) =>
       prev && prev.age === character.age
         ? { ...prev, isOpen: true }
@@ -473,7 +480,7 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
           )}
         </div>
 
-        {(activeTab === null || activeTab === 'mind_body') && (
+        {activeTab === null && (
           <div className="grid grid-cols-2 gap-2 mt-3">
             <div className="bg-slate-50 border-2 border-slate-200 rounded-xl p-2.5">
               <div className="text-[10px] font-black uppercase text-slate-400">Active Diet</div>
@@ -655,7 +662,7 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                     )}
                   </div>
 
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-2">
                     {MIND_BODY_ACTIONS.map((action) => {
                       const ageLocked = character.age < action.minAge;
                       const remaining = getRemainingActivityUses(character, action.id);
@@ -664,78 +671,36 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                           ? getEffectiveGymWorkoutFee(character, action.baseCost)
                           : getEffectiveActivityFee(character, action.baseCost);
                       const canAfford = character.cash >= fee;
-                      const feeLabel =
-                        fee > 0
-                          ? `$${fee}`
-                          : action.baseCost > 0 && character.age < MINOR_FREE_CUTOFF_AGE
-                            ? 'Free (Parents)'
-                            : action.id === 'gym_workout' && activities.gymMembershipActive
-                              ? 'Free (Pass)'
-                              : 'Free';
-                      const chips = formatStatBadges(action.effects);
+                      const unavailable = ageLocked || remaining === 0 || !canAfford;
 
                       return (
-                        <div
+                        <button
                           key={action.id}
-                          className="border-2 border-slate-200 rounded-xl p-3.5 flex flex-col gap-2.5 bg-slate-50/70"
+                          type="button"
+                          onClick={() => handleRoutineClick(action.id)}
+                          className={getActionRowClass({ unavailable })}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-black text-slate-900">
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-black text-slate-900 leading-tight">
                               {action.name}
                             </span>
-                            <Badge
-                              variant={
-                                action.category === 'Mind'
-                                  ? 'purple'
-                                  : action.category === 'Body'
-                                    ? 'emerald'
-                                    : 'amber'
-                              }
-                              size="xs"
-                              className="shrink-0"
-                            >
-                              {action.category}
-                            </Badge>
-                          </div>
-                          <p className="text-xs font-semibold text-slate-600 leading-snug">
-                            {action.description}
-                          </p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {chips.map((chip) => (
-                              <span
-                                key={chip.label}
-                                className={`text-[10px] font-black px-1.5 py-0.5 rounded-md border ${
-                                  chip.positive
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                    : 'bg-rose-50 text-rose-800 border-rose-200'
-                                }`}
-                              >
-                                {chip.label}
-                              </span>
-                            ))}
-                          </div>
-
-                          <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                            <span className="text-xs font-black text-slate-600">
-                              {feeLabel} • {remaining}/{action.annualLimit} left
+                            <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                              {action.description}
                             </span>
-                            <CartoonButton
-                              variant={ageLocked || remaining === 0 || !canAfford ? 'white' : 'emerald'}
-                              size="sm"
-                              className="shrink-0 whitespace-nowrap"
-                              disabled={ageLocked || remaining === 0 || !canAfford}
-                              onClick={() => handleRoutineClick(action.id)}
-                            >
-                              {ageLocked
-                                ? `Age ${action.minAge}`
-                                : remaining === 0
-                                  ? 'Done'
-                                  : !canAfford
-                                    ? `Need $${fee}`
-                                    : 'Do Activity'}
-                            </CartoonButton>
                           </div>
-                        </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {fee > 0 && (
+                              <span className="text-xs font-black text-slate-600">
+                                ${fee}
+                              </span>
+                            )}
+                            {ageLocked ? (
+                              <Lock className="w-4 h-4 text-slate-400" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                            )}
+                          </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -745,22 +710,17 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
               {mindBodySubTab === 'dojo' && (
                 /* Section 2: Martial Arts Dojo */
                 <div className="bg-white border-[2.5px] border-slate-900 rounded-2xl p-4 shadow-[0_3px_0_#0f172a] space-y-3">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div>
-                      <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
-                        <Shield className="w-4 h-4 text-amber-600 shrink-0" />
-                        Martial Arts Dojo
-                      </h3>
-                      <p className="text-[11px] font-semibold text-slate-500">
-                        Earn belts across 5 disciplines (+4 Health, +2 Happiness, +1 Smarts per lesson).
-                      </p>
-                    </div>
-                    <Badge variant="amber" size="xs">
-                      {martialSessionsLeft}/{MAX_MARTIAL_ARTS_SESSIONS_PER_YEAR} sessions left this yr
-                    </Badge>
+                  <div>
+                    <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
+                      <Shield className="w-4 h-4 text-amber-600 shrink-0" />
+                      Martial Arts Dojo
+                    </h3>
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      Train in a discipline to build self-defense and climb belt ranks.
+                    </p>
                   </div>
 
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-2">
                     {MARTIAL_ARTS_CATALOG.map((discipline) => {
                       const progress = activities.martialArts[discipline.id];
                       const beltRank = progress?.beltRank ?? 0;
@@ -768,58 +728,40 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                       const trainedThisYear = progress?.lastTrainedAge === character.age;
                       const mastered = beltRank >= 7;
                       const canAfford = character.cash >= martialLessonFee;
-                      const disabled =
+                      const unavailable =
                         mastered || trainedThisYear || martialSessionsLeft === 0 || !canAfford;
 
                       return (
-                        <div
+                        <button
                           key={discipline.id}
-                          className="border-2 border-slate-200 rounded-xl p-3.5 flex flex-col gap-2.5 bg-slate-50/70"
+                          type="button"
+                          onClick={() => handleTrainMartialArt(discipline.id)}
+                          className={getActionRowClass({ highlighted: mastered, unavailable })}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="text-sm font-black text-slate-900">
-                                {discipline.name}
-                              </span>
-                              <span className="text-[11px] font-bold text-slate-400 ml-1.5">
-                                {discipline.origin}
-                              </span>
-                            </div>
-                            <span
-                              className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${beltMeta.colorClass}`}
-                            >
-                              {beltMeta.label}
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-black text-slate-900 leading-tight">
+                              {discipline.name}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                              {discipline.description}
                             </span>
                           </div>
-                          <p className="text-xs font-semibold text-slate-600 leading-snug">
-                            {discipline.description}
-                          </p>
-
-                          <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                            <span className="text-xs font-black text-slate-600">
-                              {martialLessonFee === 0
-                                ? 'Free (Parents)'
-                                : `$${martialLessonFee}/lesson`}
-                            </span>
-                            <CartoonButton
-                              variant={disabled ? 'white' : 'amber'}
-                              size="sm"
-                              className="shrink-0 whitespace-nowrap"
-                              disabled={disabled}
-                              onClick={() => handleTrainMartialArt(discipline.id)}
-                            >
-                              {mastered
-                                ? 'Black Belt'
-                                : trainedThisYear
-                                  ? 'Trained'
-                                  : martialSessionsLeft === 0
-                                    ? 'Yr Cap'
-                                    : !canAfford
-                                      ? `Need $${martialLessonFee}`
-                                      : 'Train Lesson'}
-                            </CartoonButton>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {beltRank > 0 && (
+                              <span
+                                className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${beltMeta.colorClass}`}
+                              >
+                                {beltMeta.label}
+                              </span>
+                            )}
+                            {!mastered && martialLessonFee > 0 && (
+                              <span className="text-xs font-black text-slate-600">
+                                ${martialLessonFee}
+                              </span>
+                            )}
+                            <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -846,7 +788,7 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                     )}
                   </div>
 
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-2">
                     {DIET_CATALOG.map((diet) => {
                       const isSelected = activities.diet === diet.id;
                       const dietAgeLocked = character.age < DIET_MIN_AGE;
@@ -854,72 +796,44 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                         character,
                         diet.annualCost
                       );
-                      const statChips = formatStatBadges({
-                        health: diet.healthDelta,
-                        happiness: diet.happinessDelta,
-                        looks: diet.looksDelta,
-                        karma: diet.karmaDelta,
-                        stress: diet.stressDelta,
-                      });
 
                       return (
-                        <div
+                        <button
                           key={diet.id}
-                          className={`border-2 rounded-xl p-3.5 flex flex-col gap-2.5 ${
-                            isSelected
-                              ? 'border-emerald-600 bg-emerald-50/70'
-                              : 'border-slate-200 bg-slate-50/70'
-                          }`}
+                          type="button"
+                          onClick={() => handleSelectDiet(diet.id)}
+                          className={getActionRowClass({
+                            highlighted: isSelected,
+                            unavailable: !isSelected && dietAgeLocked,
+                          })}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-black text-slate-900">{diet.name}</span>
-                            <Badge variant={isSelected ? 'emerald' : 'slate'} size="xs" className="shrink-0">
-                              {diet.annualCost === 0
-                                ? '$0/yr'
-                                : effectiveAnnualCost === 0
-                                  ? 'Free (<16)'
-                                  : `$${effectiveAnnualCost}/yr`}
-                            </Badge>
-                          </div>
-                          <p className="text-xs font-semibold text-slate-600 leading-snug">
-                            {diet.description}
-                          </p>
-                          {statChips.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5">
-                              {statChips.map((chip) => (
-                                <span
-                                  key={chip.label}
-                                  className={`text-[10px] font-black px-1.5 py-0.5 rounded-md border ${
-                                    chip.positive
-                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                      : 'bg-rose-50 text-rose-800 border-rose-200'
-                                  }`}
-                                >
-                                  {chip.label}/yr
-                                </span>
-                              ))}
-                            </div>
-                          )}
-
-                          <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                            <span className="text-xs font-bold text-slate-500">
-                              {isSelected ? 'Current meal plan' : 'Yearly Age-Up effect'}
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-black text-slate-900 leading-tight">
+                              {diet.name}
                             </span>
-                            <CartoonButton
-                              variant={isSelected || dietAgeLocked ? 'white' : 'emerald'}
-                              size="sm"
-                              className="shrink-0 whitespace-nowrap"
-                              disabled={isSelected || dietAgeLocked}
-                              onClick={() => handleSelectDiet(diet.id)}
-                            >
-                              {dietAgeLocked
-                                ? `Age ${DIET_MIN_AGE}`
-                                : isSelected
-                                  ? 'Active Diet'
-                                  : 'Select Diet'}
-                            </CartoonButton>
+                            <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                              {diet.description}
+                            </span>
                           </div>
-                        </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {isSelected ? (
+                              <Badge variant="emerald" size="xs">
+                                Active
+                              </Badge>
+                            ) : (
+                              effectiveAnnualCost > 0 && (
+                                <span className="text-xs font-black text-slate-600">
+                                  ${effectiveAnnualCost}/yr
+                                </span>
+                              )
+                            )}
+                            {dietAgeLocked ? (
+                              <Lock className="w-4 h-4 text-slate-400" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                            )}
+                          </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -967,51 +881,38 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                 ))}
               </div>
 
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2">
                 {PLASTIC_SURGERY_CATALOG.map((proc) => {
                   const ageLocked = character.age < PLASTIC_SURGERY_MIN_AGE;
                   const cost = getPlasticSurgeryCost(proc.id, selectedTier);
                   const canAfford = character.cash >= cost;
 
                   return (
-                    <div
+                    <button
                       key={proc.id}
-                      className="border-2 border-slate-200 rounded-xl p-3.5 flex flex-col gap-2.5 bg-slate-50/70"
+                      type="button"
+                      onClick={() => handlePlasticSurgery(proc.id)}
+                      className={getActionRowClass({ unavailable: ageLocked || !canAfford })}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-black text-slate-900">{proc.name}</span>
-                        <Badge variant="amber" size="xs">
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-sm font-black text-slate-900 leading-tight">
+                          {proc.name}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                          {proc.description}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-black text-slate-600">
                           ${cost.toLocaleString()}
-                        </Badge>
+                        </span>
+                        {ageLocked ? (
+                          <Lock className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                        )}
                       </div>
-                      <p className="text-xs font-semibold text-slate-600 leading-snug">
-                        {proc.description}
-                      </p>
-                      <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                        <div className="flex flex-wrap gap-1.5">
-                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200">
-                            +{proc.looksGain} Looks
-                          </span>
-                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200">
-                            +{proc.happinessGain} Happy
-                          </span>
-                        </div>
-
-                        <CartoonButton
-                          variant={ageLocked || !canAfford ? 'white' : 'rose'}
-                          size="sm"
-                          className="shrink-0 whitespace-nowrap"
-                          disabled={ageLocked || !canAfford}
-                          onClick={() => handlePlasticSurgery(proc.id)}
-                        >
-                          {ageLocked
-                            ? `Age ${PLASTIC_SURGERY_MIN_AGE}`
-                            : !canAfford
-                              ? `Need $${cost.toLocaleString()}`
-                              : 'Book Procedure'}
-                        </CartoonButton>
-                      </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -1026,65 +927,52 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                   <IdCard className="w-4 h-4 text-sky-600 shrink-0" />
                   Licenses &amp; Certifications
                 </h3>
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2">
                   {LICENSE_CATALOG.map((lic) => {
                     const owned = hasLicense(character, lic.id);
                     const ageLocked = character.age < lic.minAge;
                     const smartsLocked = character.stats.smarts < lic.minSmarts;
-                    const attemptedThisYear =
-                      lic.id === 'drivers'
-                        ? activities.lastDriversTestAge === character.age
-                        : getAnnualLicenseAttemptsUsed(character, lic.id) >= 1;
                     const canAfford = character.cash >= lic.fee;
-                    const disabled =
-                      owned || ageLocked || smartsLocked || attemptedThisYear || !canAfford;
 
                     return (
-                      <div
+                      <button
                         key={lic.id}
-                        className="border-2 border-slate-200 rounded-xl p-3.5 flex flex-col gap-2.5 bg-slate-50/70"
+                        type="button"
+                        onClick={() =>
+                          lic.id === 'drivers'
+                            ? handleOpenDriversQuiz()
+                            : handleTakeLicenseExam(lic.id)
+                        }
+                        className={getActionRowClass({
+                          highlighted: owned,
+                          unavailable: !owned && (ageLocked || smartsLocked || !canAfford),
+                        })}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-slate-900">{lic.name}</span>
-                          <Badge variant={owned ? 'emerald' : 'slate'} size="xs">
-                            {owned ? 'Licensed' : `$${lic.fee.toLocaleString()}`}
-                          </Badge>
-                        </div>
-                        <p className="text-xs font-semibold text-slate-600 leading-snug">
-                          {lic.description}
-                        </p>
-
-                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                          <span className="text-xs font-bold text-slate-500">
-                            Age {lic.minAge}+{lic.minSmarts > 0 ? ` • ${lic.minSmarts}+ Smarts` : ''}
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-black text-slate-900 leading-tight">
+                            {lic.name}
                           </span>
-                          <CartoonButton
-                            variant={disabled ? 'white' : 'sky'}
-                            size="sm"
-                            className="shrink-0 whitespace-nowrap"
-                            disabled={disabled}
-                            onClick={() =>
-                              lic.id === 'drivers'
-                                ? handleOpenDriversQuiz()
-                                : handleTakeLicenseExam(lic.id)
-                            }
-                          >
-                            {owned
-                              ? 'Active'
-                              : ageLocked
-                                ? `Age ${lic.minAge}`
-                                : smartsLocked
-                                  ? `${lic.minSmarts} Smarts`
-                                  : attemptedThisYear
-                                    ? 'Retry Next Yr'
-                                    : !canAfford
-                                      ? `Need $${lic.fee.toLocaleString()}`
-                                      : lic.id === 'drivers'
-                                        ? 'Take DMV Quiz'
-                                        : 'Take Exam'}
-                          </CartoonButton>
+                          <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                            {lic.description}
+                          </span>
                         </div>
-                      </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {owned ? (
+                            <Badge variant="emerald" size="xs">
+                              Licensed
+                            </Badge>
+                          ) : (
+                            <span className="text-xs font-black text-slate-600">
+                              ${lic.fee.toLocaleString()}
+                            </span>
+                          )}
+                          {ageLocked ? (
+                            <Lock className="w-4 h-4 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                          )}
+                        </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1092,17 +980,10 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
 
               {/* Vacations */}
               <div className="bg-white border-[2.5px] border-slate-900 rounded-2xl p-4 shadow-[0_3px_0_#0f172a] space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
-                    <Plane className="w-4 h-4 text-emerald-600 shrink-0" />
-                    Vacations
-                  </h3>
-                  <Badge variant="slate" size="xs">
-                    {activities.lastVacationAge === character.age
-                      ? '0/1 trips left'
-                      : '1/1 trip this yr'}
-                  </Badge>
-                </div>
+                <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
+                  <Plane className="w-4 h-4 text-emerald-600 shrink-0" />
+                  Vacations
+                </h3>
 
                 <div className="flex flex-col gap-2">
                   <div>
@@ -1158,7 +1039,7 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2">
                   {VACATION_DESTINATIONS.map((dest) => {
                     const ageLocked = character.age < VACATION_MIN_AGE;
                     const usedThisYear = activities.lastVacationAge === character.age;
@@ -1169,56 +1050,35 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                       effectiveCompanion
                     );
                     const canAfford = character.cash >= cost;
-                    const destChips = formatStatBadges({
-                      health: dest.healthGain,
-                      happiness: dest.happinessGain,
-                      looks: dest.looksGain,
-                      stress: -dest.stressRelief,
-                    });
 
                     return (
-                      <div
+                      <button
                         key={dest.id}
-                        className="border-2 border-slate-200 rounded-xl p-3.5 flex flex-col gap-2.5 bg-slate-50/70"
+                        type="button"
+                        onClick={() => handleTakeVacation(dest.id)}
+                        className={getActionRowClass({
+                          unavailable: ageLocked || usedThisYear || !canAfford,
+                        })}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-slate-900">{dest.name}</span>
-                          <Badge variant="emerald" size="xs">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-black text-slate-900 leading-tight">
+                            {dest.name}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                            {dest.description}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-xs font-black text-slate-600">
                             ${cost.toLocaleString()}
-                          </Badge>
+                          </span>
+                          {ageLocked ? (
+                            <Lock className="w-4 h-4 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                          )}
                         </div>
-                        <p className="text-xs font-semibold text-slate-600 leading-snug">
-                          {dest.description}
-                        </p>
-
-                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                          <div className="flex flex-wrap gap-1.5">
-                            {destChips.map((chip) => (
-                              <span
-                                key={chip.label}
-                                className="text-[10px] font-black px-1.5 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200"
-                              >
-                                {chip.label}
-                              </span>
-                            ))}
-                          </div>
-                          <CartoonButton
-                            variant={ageLocked || usedThisYear || !canAfford ? 'white' : 'emerald'}
-                            size="sm"
-                            className="shrink-0 whitespace-nowrap"
-                            disabled={ageLocked || usedThisYear || !canAfford}
-                            onClick={() => handleTakeVacation(dest.id)}
-                          >
-                            {ageLocked
-                              ? `Age ${VACATION_MIN_AGE}`
-                              : usedThisYear
-                                ? 'Traveled This Yr'
-                                : !canAfford
-                                  ? `Need $${cost.toLocaleString()}`
-                                  : 'Book Trip'}
-                          </CartoonButton>
-                        </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1243,51 +1103,45 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                   )}
                 </div>
 
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-2">
                   {EMIGRATION_DESTINATIONS.map((dest) => {
                     const evalResult = evaluateEmigrationEligibility(character, dest.country);
                     const canAfford = character.cash >= dest.movingCost;
                     const isCurrent = dest.country === character.country;
 
                     return (
-                      <div
+                      <button
                         key={dest.country}
-                        className="border-2 border-slate-200 rounded-xl p-3.5 flex flex-col gap-2.5 bg-slate-50/70"
+                        type="button"
+                        onClick={() => handleAttemptEmigration(dest.country)}
+                        className={getActionRowClass({
+                          highlighted: isCurrent,
+                          unavailable: !isCurrent && (!evalResult.eligible || !canAfford),
+                        })}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-slate-900">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-black text-slate-900 leading-tight">
                             {dest.flag} {dest.country} ({dest.city})
                           </span>
-                          <Badge variant="amber" size="xs">
-                            ${dest.movingCost.toLocaleString()}
-                          </Badge>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
-                          <div className="text-xs font-bold text-slate-500">
+                          <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
                             {isCurrent
                               ? 'Current residence'
-                              : evalResult.blockedReason ??
-                                `Visa odds: ${Math.round(evalResult.approvalChance * 100)}% • ${dest.strictnessLabel}`}
-                          </div>
-
-                          <CartoonButton
-                            variant={!evalResult.eligible || !canAfford ? 'white' : 'amber'}
-                            size="sm"
-                            className="shrink-0 whitespace-nowrap"
-                            disabled={!evalResult.eligible || !canAfford}
-                            onClick={() => handleAttemptEmigration(dest.country)}
-                          >
-                            {isCurrent
-                              ? 'Home Country'
-                              : !evalResult.eligible
-                                ? 'Restricted'
-                                : !canAfford
-                                  ? `Need $${dest.movingCost.toLocaleString()}`
-                                  : 'Apply for Visa'}
-                          </CartoonButton>
+                              : evalResult.blockedReason ?? dest.strictnessLabel}
+                          </span>
                         </div>
-                      </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isCurrent ? (
+                            <Badge variant="emerald" size="xs">
+                              Home
+                            </Badge>
+                          ) : (
+                            <span className="text-xs font-black text-slate-600">
+                              ${dest.movingCost.toLocaleString()}
+                            </span>
+                          )}
+                          <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                        </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1299,73 +1153,57 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
             <>
               {/* Nightlife & Clubbing */}
               <div className="bg-white border-[2.5px] border-slate-900 rounded-2xl p-4 shadow-[0_3px_0_#0f172a] space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
-                      <Martini className="w-4 h-4 text-purple-600" />
-                      Nightlife &amp; Clubbing
-                    </h3>
-                    <p className="text-[11px] font-semibold text-slate-500">
-                      Meet adult prospects, blow off steam, test your martial arts defense, or face VIP temptations.
-                    </p>
-                  </div>
-                  <Badge variant="purple" size="xs">
-                    {clubbingRemaining}/{MAX_CLUBBING_PER_YEAR} left this yr
-                  </Badge>
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
+                    <Martini className="w-4 h-4 text-purple-600" />
+                    Nightlife &amp; Clubbing
+                  </h3>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Meet adult prospects, blow off steam, test your martial arts defense, or face VIP temptations.
+                  </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-2 border-slate-200 rounded-xl p-3.5 bg-slate-50/70">
-                  <div>
-                    <div className="text-sm font-black text-slate-900">Go Clubbing</div>
-                    <div className="text-xs font-semibold text-slate-500">
-                      ${CLUBBING_ENTRY_FEE} cover charge • Unlocks at Age {CLUBBING_MIN_AGE}
-                    </div>
+                <button
+                  type="button"
+                  onClick={handleGoClubbing}
+                  className={getActionRowClass({
+                    unavailable:
+                      character.age < CLUBBING_MIN_AGE ||
+                      clubbingRemaining === 0 ||
+                      character.cash < CLUBBING_ENTRY_FEE,
+                  })}
+                >
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-black text-slate-900 leading-tight">
+                      Go Clubbing
+                    </span>
+                    <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                      Hit the dance floor, meet new people, or test your luck in VIP.
+                    </span>
                   </div>
-                  <CartoonButton
-                    variant={
-                      character.age < CLUBBING_MIN_AGE ||
-                      clubbingRemaining === 0 ||
-                      character.cash < CLUBBING_ENTRY_FEE
-                        ? 'white'
-                        : 'purple'
-                    }
-                    size="sm"
-                    className="shrink-0 whitespace-nowrap"
-                    disabled={
-                      character.age < CLUBBING_MIN_AGE ||
-                      clubbingRemaining === 0 ||
-                      character.cash < CLUBBING_ENTRY_FEE
-                    }
-                    onClick={handleGoClubbing}
-                  >
-                    {character.age < CLUBBING_MIN_AGE
-                      ? `Age ${CLUBBING_MIN_AGE}`
-                      : clubbingRemaining === 0
-                        ? 'Done This Yr'
-                        : character.cash < CLUBBING_ENTRY_FEE
-                          ? `Need $${CLUBBING_ENTRY_FEE}`
-                          : `Hit the Club ($${CLUBBING_ENTRY_FEE})`}
-                  </CartoonButton>
-                </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-black text-slate-600">
+                      ${CLUBBING_ENTRY_FEE}
+                    </span>
+                    {character.age < CLUBBING_MIN_AGE ? (
+                      <Lock className="w-4 h-4 text-slate-400" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                    )}
+                  </div>
+                </button>
               </div>
 
               {/* Addictions & Rehab Center */}
               <div className="bg-white border-[2.5px] border-slate-900 rounded-2xl p-4 shadow-[0_3px_0_#0f172a] space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
-                      <Stethoscope className="w-4 h-4 text-rose-600 shrink-0" />
-                      Addictions &amp; Rehab Center
-                    </h3>
-                    <p className="text-[11px] font-semibold text-slate-500">
-                      Untreated addictions drain -4 Health, -4 Happiness, and $250–$600/yr. Rehab is 1x/yr.
-                    </p>
-                  </div>
-                  {activities.lastRehabAge === character.age && (
-                    <Badge variant="slate" size="xs">
-                      Rehab Used This Yr
-                    </Badge>
-                  )}
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-wide text-slate-900 flex items-center gap-1.5">
+                    <Stethoscope className="w-4 h-4 text-rose-600 shrink-0" />
+                    Addictions &amp; Rehab Center
+                  </h3>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Untreated addictions drain health, happiness, and cash each year.
+                  </p>
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -1406,32 +1244,29 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                       const canAfford = character.cash >= selectedRehab.fee;
 
                       return (
-                        <div
+                        <button
                           key={item.id}
-                          className="border-2 border-rose-200 bg-rose-50/60 rounded-xl p-3 flex items-center justify-between gap-2 flex-wrap"
+                          type="button"
+                          onClick={() => handleAttendRehab(item.id)}
+                          className={getActionRowClass({
+                            unavailable: ageLocked || rehabUsed || !canAfford,
+                          })}
                         >
-                          <div>
-                            <div className="text-sm font-black text-slate-900">{template.name}</div>
-                            <div className="text-[11px] font-bold text-rose-800">
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-black text-slate-900 leading-tight">
+                              {template.name}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
                               Severity {item.severity}/100 • Since Age {item.acquiredAtAge}
-                            </div>
+                            </span>
                           </div>
-                          <CartoonButton
-                            variant={ageLocked || rehabUsed || !canAfford ? 'white' : 'emerald'}
-                            size="sm"
-                            className="shrink-0 whitespace-nowrap"
-                            disabled={ageLocked || rehabUsed || !canAfford}
-                            onClick={() => handleAttendRehab(item.id)}
-                          >
-                            {ageLocked
-                              ? `Age ${REHAB_MIN_AGE}`
-                              : rehabUsed
-                                ? 'Done This Yr'
-                                : !canAfford
-                                  ? `Need $${selectedRehab.fee.toLocaleString()}`
-                                  : `Attend Rehab ($${selectedRehab.fee.toLocaleString()})`}
-                          </CartoonButton>
-                        </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-black text-slate-600">
+                              ${selectedRehab.fee.toLocaleString()}
+                            </span>
+                            <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                          </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1485,31 +1320,27 @@ export const ActivitiesScreen: React.FC<ActivitiesScreenProps> = ({
                       const canAfford = character.cash >= selectedAttorney.fee;
 
                       return (
-                        <div
+                        <button
                           key={claim.id}
-                          className="border-2 border-amber-300 bg-amber-50/60 rounded-xl p-3 flex items-center justify-between gap-2 flex-wrap"
+                          type="button"
+                          onClick={() => handleFileLawsuit(claim.id)}
+                          className={getActionRowClass({ unavailable: !canAfford })}
                         >
-                          <div>
-                            <div className="text-sm font-black text-slate-900">
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-black text-slate-900 leading-tight">
                               vs. {claim.defendantName}
-                            </div>
-                            <div className="text-[11px] font-semibold text-slate-700">
-                              {claim.summary} • Est. ${claim.claimedDamages.toLocaleString()} • Expires Age{' '}
-                              {claim.expiresAtAge}
-                            </div>
+                            </span>
+                            <span className="text-xs font-semibold text-slate-500 leading-snug mt-0.5">
+                              {claim.summary}
+                            </span>
                           </div>
-                          <CartoonButton
-                            variant={!canAfford ? 'white' : 'amber'}
-                            size="sm"
-                            className="shrink-0 whitespace-nowrap"
-                            disabled={!canAfford}
-                            onClick={() => handleFileLawsuit(claim.id)}
-                          >
-                            {!canAfford
-                              ? `Need $${selectedAttorney.fee.toLocaleString()}`
-                              : `File Lawsuit ($${selectedAttorney.fee.toLocaleString()})`}
-                          </CartoonButton>
-                        </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-black text-slate-600">
+                              ${selectedAttorney.fee.toLocaleString()}
+                            </span>
+                            <ChevronRight className="w-4 h-4 stroke-[2.5] text-slate-700 group-hover:translate-x-0.5 transition-transform" />
+                          </div>
+                        </button>
                       );
                     })}
                   </div>

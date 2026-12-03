@@ -1373,6 +1373,8 @@ function testPhase2EducationCrimeIntegration() {
   // university student's first minor misdemeanor probation is NOT misclassified as a repeat offense.
   let hsStudent = makeCharacter({
     age: 16,
+    occupation: 'High School Student',
+    career: createInitialCareerState(),
     stats: { health: 90, happiness: 85, smarts: 88, looks: 75, karma: 80 },
     education: {
       ...k12ToHighSchool.education,

@@ -13,7 +13,8 @@ export const DIET_MIN_AGE = 12;
 export const MINOR_FREE_CUTOFF_AGE = 16;
 export const GYM_MEMBERSHIP_ANNUAL_FEE = 200;
 export const MARTIAL_ARTS_LESSON_FEE = 120;
-export const MAX_MARTIAL_ARTS_SESSIONS_PER_YEAR = 2;
+export const MAX_MARTIAL_ARTS_SESSIONS_PER_YEAR = 3;
+export const MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR = 3;
 export const GYM_SECOND_SESSION_STRAIN_CHANCE = 0.15;
 export const GYM_SECOND_SESSION_STRAIN_HEALTH_PENALTY = -3;
 
@@ -136,7 +137,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     category: 'Body',
     minAge: 8,
     baseCost: 0,
-    annualLimit: 1,
+    annualLimit: MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR,
     effects: { health: 3, happiness: 1, stress: -4 },
   },
   {
@@ -146,7 +147,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     category: 'Mind',
     minAge: 8,
     baseCost: 0,
-    annualLimit: 1,
+    annualLimit: MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR,
     effects: { happiness: 2, karma: 2, stress: -6 },
   },
   {
@@ -156,17 +157,17 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     category: 'Mind',
     minAge: 8,
     baseCost: 0,
-    annualLimit: 1,
+    annualLimit: MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR,
     effects: { smarts: 3, happiness: 1 },
   },
   {
     id: 'gym_workout',
     name: 'Gym Workout',
-    description: 'Heavy strength and cardio circuit. Pushing a 2nd session risks mild strain.',
+    description: 'Heavy strength and cardio circuit. Extra sessions risk mild strain.',
     category: 'Body',
     minAge: 12,
     baseCost: 50,
-    annualLimit: 2,
+    annualLimit: MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR,
     effects: { health: 6, looks: 3, happiness: 2, stress: -3 },
   },
   {
@@ -176,7 +177,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     category: 'Self-Care',
     minAge: 14,
     baseCost: 60,
-    annualLimit: 1,
+    annualLimit: MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR,
     effects: { looks: 4, happiness: 2 },
   },
   {
@@ -186,7 +187,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     category: 'Self-Care',
     minAge: 14,
     baseCost: 180,
-    annualLimit: 1,
+    annualLimit: MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR,
     effects: { happiness: 4, health: 2, looks: 2, stress: -10 },
   },
   {
@@ -196,7 +197,7 @@ export const MIND_BODY_ACTIONS: readonly MindBodyActionTemplate[] = [
     category: 'Mind',
     minAge: 14,
     baseCost: 150,
-    annualLimit: 1,
+    annualLimit: MAX_MIND_BODY_ACTIVITY_USES_PER_YEAR,
     effects: { happiness: 4, stress: -16 },
   },
 ] as const;

@@ -380,6 +380,7 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
           ...character.education,
           yearActions: {
             studiedHard: false,
+            studyHarderCount: 0,
             slackedOff: false,
             askedForTutor: false,
           },
@@ -578,7 +579,6 @@ export function ageUpCharacter(character: CharacterProfile): CharacterProfile {
     nextAge,
     isIncarceratedForYear: incarceratedAtStart,
     isUnhoused: housingYear.housing.arrangement === 'unhoused',
-    studyPace: eduProgress.education.studyPace ?? 'steady',
     educationStage: eduProgress.education.currentStage,
     hasAcademicProbation: (eduProgress.education.academicProbationYears ?? 0) > 0,
     hasActiveJob: Boolean(careerProgress.career.currentJob),

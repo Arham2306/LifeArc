@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { CharacterProfile } from '../../../types/game';
 import { createInitialCareerState } from '../../career/services/careerService';
+import { SchoolActivitiesModal } from '../components/SchoolActivitiesModal';
 import { SchoolScreen } from '../components/SchoolScreen';
 import { SchoolMilestoneModal } from '../components/SchoolMilestoneModal';
 import { TuitionFundingStep } from '../components/TuitionFundingStep';
@@ -10,16 +11,18 @@ import { getUniversityMajorById } from '../data/majors';
 import {
   ACADEMIC_PREP_COST,
   ACADEMIC_PREP_GRADE_CAP,
+  MAX_STUDY_HARDER_PER_YEAR,
+  createEmptyYearActions,
   createInitialEducation,
   enrollInUniversity,
   evaluateMajorEligibility,
   expelFromHigherEducationForCrime,
   getAcademicWorkloadSummary,
   getSchoolMilestoneNotice,
+  getStudyHarderCount,
   performStudyHarder,
   progressEducationForYear,
   repayStudentLoan,
-  setStudyPace,
   takeAcademicPrepCourse,
 } from '../services/educationService';
 
@@ -208,36 +211,160 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
   );
 }
 
-// 3. K-12 passive coasting vs Grind/Study Harder (Age 5 -> 18)
+// 3. K-12 passive grade decay vs active Study Harder (up to 3x/yr) (Age 5 -> 18)
 {
   let passiveChar = makeStudentCharacter({
     age: 4,
     stats: { health: 90, happiness: 85, smarts: 88, looks: 75, karma: 85 },
   });
+  let elementaryStartGrades = 0;
   for (let nextAge = 5; nextAge <= 18; nextAge++) {
     const res = progressEducationForYear(passiveChar, nextAge);
     passiveChar = { ...passiveChar, age: nextAge, education: res.education };
+    if (nextAge === 5) {
+      elementaryStartGrades = passiveChar.education.grades;
+    }
   }
   assert(
-    passiveChar.education.grades < 93,
-    `Coasting on steady with 88 Smarts cannot hit 93%+ full-ride threshold (got ${passiveChar.education.grades}%)`
+    passiveChar.education.grades < 93 && passiveChar.education.grades < elementaryStartGrades,
+    `Not studying causes grades to decay across K-12 (${elementaryStartGrades}% -> ${passiveChar.education.grades}%)`
   );
 
   let activeChar = makeStudentCharacter({
     age: 4,
     stats: { health: 90, happiness: 85, smarts: 88, looks: 75, karma: 85 },
   });
-  activeChar = setStudyPace(activeChar, 'grind');
   for (let nextAge = 5; nextAge <= 18; nextAge++) {
-    if (nextAge >= 14) {
-      activeChar = performStudyHarder(activeChar).character;
+    if (nextAge >= 12) {
+      for (let click = 0; click < MAX_STUDY_HARDER_PER_YEAR; click++) {
+        activeChar = performStudyHarder(activeChar).character;
+      }
     }
     const res = progressEducationForYear(activeChar, nextAge);
     activeChar = { ...activeChar, age: nextAge, education: res.education };
   }
   assert(
     activeChar.education.grades >= 88,
-    `Active Grind + Study Harder achieves Honors grades by age 18 (got ${activeChar.education.grades}%)`
+    `Using Study Harder 3x/yr achieves Honors grades by age 18 (got ${activeChar.education.grades}%)`
+  );
+}
+
+// 3b. Annual grade decay across all school stages, 3x/yr Study Harder cap, and Age Up reset
+{
+  const uniEnrolled = enrollInUniversity(
+    makeStudentCharacter({
+      age: 18,
+      stats: { health: 90, happiness: 85, smarts: 85, looks: 75, karma: 85 },
+      education: {
+        ...createInitialEducation(),
+        currentStage: 'graduated',
+        grades: 88,
+        diplomas: ['High School Diploma'],
+      },
+    }),
+    'business',
+    'student_loan'
+  );
+  assert(uniEnrolled.enrolled, 'Enrolled student for decay & 3x Study Harder verification');
+
+  const stageDecayChecks: Array<{ label: string; char: CharacterProfile; nextAge: number }> = [
+    {
+      label: 'elementary',
+      char: makeStudentCharacter({
+        age: 7,
+        stats: { health: 90, happiness: 85, smarts: 95, looks: 75, karma: 85 },
+        education: { ...createInitialEducation(), currentStage: 'elementary', grades: 80 },
+      }),
+      nextAge: 8,
+    },
+    {
+      label: 'middle_school',
+      char: makeStudentCharacter({
+        age: 12,
+        stats: { health: 90, happiness: 85, smarts: 95, looks: 75, karma: 85 },
+        education: { ...createInitialEducation(), currentStage: 'middle_school', grades: 80 },
+      }),
+      nextAge: 13,
+    },
+    {
+      label: 'high_school',
+      char: makeStudentCharacter({
+        age: 15,
+        stats: { health: 90, happiness: 85, smarts: 95, looks: 75, karma: 85 },
+        education: { ...createInitialEducation(), currentStage: 'high_school', grades: 80 },
+      }),
+      nextAge: 16,
+    },
+    {
+      label: 'university',
+      char: {
+        ...uniEnrolled.character,
+        education: { ...uniEnrolled.character.education, grades: 80 },
+      },
+      nextAge: 19,
+    },
+  ];
+
+  for (const check of stageDecayChecks) {
+    const decayed = progressEducationForYear(check.char, check.nextAge);
+    assert(
+      decayed.education.grades < check.char.education.grades,
+      `${check.label} grades decrease on Age Up when not studying (${check.char.education.grades}% -> ${decayed.education.grades}%)`
+    );
+  }
+
+  let cappedStudent: CharacterProfile = makeStudentCharacter({
+    age: 15,
+    stats: { health: 90, happiness: 85, smarts: 70, looks: 75, karma: 85, stress: 10 },
+    education: {
+      ...createInitialEducation(),
+      currentStage: 'high_school',
+      schoolName: 'Seattle High School',
+      grades: 65,
+      yearActions: createEmptyYearActions(),
+    },
+  });
+
+  for (let i = 1; i <= 3; i++) {
+    const prevGrades = cappedStudent.education.grades;
+    const step = performStudyHarder(cappedStudent);
+    cappedStudent = step.character;
+    assert(
+      getStudyHarderCount(cappedStudent.education.yearActions) === i &&
+        cappedStudent.education.grades > prevGrades,
+      `Study Harder click #${i} increments studyHarderCount to ${i} and raises grades (${prevGrades}% -> ${cappedStudent.education.grades}%)`
+    );
+  }
+
+  const preBlockedGrades = cappedStudent.education.grades;
+  const preBlockedSmarts = cappedStudent.stats.smarts;
+  const preBlockedStress = cappedStudent.stats.stress;
+  const blockedFourth = performStudyHarder(cappedStudent);
+  assert(
+    blockedFourth.outcome.title === 'Study Limit Reached' &&
+      blockedFourth.character.education.grades === preBlockedGrades &&
+      blockedFourth.character.stats.smarts === preBlockedSmarts &&
+      blockedFourth.character.stats.stress === preBlockedStress &&
+      getStudyHarderCount(blockedFourth.character.education.yearActions) === 3,
+    '4th Study Harder click in same year is blocked without changing grades, smarts, or stress'
+  );
+
+  const agedNextYear = progressEducationForYear(cappedStudent, 16);
+  const resetStudent: CharacterProfile = {
+    ...cappedStudent,
+    age: 16,
+    education: agedNextYear.education,
+  };
+  assert(
+    getStudyHarderCount(resetStudent.education.yearActions) === 0 &&
+      resetStudent.education.yearActions.studiedHard === false,
+    'Aging up resets studyHarderCount to 0 and studiedHard to false'
+  );
+  const nextYearStudy = performStudyHarder(resetStudent);
+  assert(
+    getStudyHarderCount(nextYearStudy.character.education.yearActions) === 1 &&
+      nextYearStudy.character.education.grades > resetStudent.education.grades,
+    'Study Harder is usable again (up to 3x) after aging up'
   );
 }
 
@@ -319,14 +446,11 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
   const enrolled = enrollInUniversity(gradChar, 'business', 'student_loan');
   assert(enrolled.enrolled, 'Enrolled in Business with student loan');
 
-  // Force failing grades (< 55%) on Coast pace -> Year 1 triggers probation warning
-  const failingYr1: CharacterProfile = setStudyPace(
-    {
-      ...enrolled.character,
-      education: { ...enrolled.character.education, grades: 48 },
-    },
-    'coast'
-  );
+  // Force failing grades (< 55%) -> Year 1 triggers probation warning
+  const failingYr1: CharacterProfile = {
+    ...enrolled.character,
+    education: { ...enrolled.character.education, grades: 48 },
+  };
   const probStep = progressEducationForYear(failingYr1, 19);
   assert(
     probStep.education.currentStage === 'university' &&
@@ -430,14 +554,11 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
   );
 
   // Dropping below 85% upkeep sets warning Year 1, revokes to student_loan Year 2
-  const slippedYr1: CharacterProfile = setStudyPace(
-    {
-      ...fullRideEnrolled.character,
-      stats: { ...fullRideEnrolled.character.stats, smarts: 60 },
-      education: { ...fullRideEnrolled.character.education, grades: 80 },
-    },
-    'coast'
-  );
+  const slippedYr1: CharacterProfile = {
+    ...fullRideEnrolled.character,
+    stats: { ...fullRideEnrolled.character.stats, smarts: 60 },
+    education: { ...fullRideEnrolled.character.education, grades: 80 },
+  };
   const warnStep = progressEducationForYear(slippedYr1, 19);
   assert(
     warnStep.education.scholarshipWarningIssued &&
@@ -461,7 +582,7 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
   );
 }
 
-// 7. SSR rendering checks for Study Pace, Probation/Scholarship warnings & 50% scholarship card
+// 7. SSR rendering checks for Study Harder (3x/yr), Probation/Scholarship warnings & 50% scholarship card
 {
   const probationUniChar = makeStudentCharacter({
     age: 19,
@@ -476,7 +597,6 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
       gradeLevelLabel: 'Sophomore (Year 2) • Computer Science',
       grades: 52,
       popularity: 60,
-      studyPace: 'grind',
       academicProbationYears: 1,
       scholarshipWarningIssued: true,
       university: {
@@ -499,13 +619,64 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
     })
   );
   assert(
-    schoolHtml.includes('Study Pace') &&
-      schoolHtml.includes('Coast') &&
-      schoolHtml.includes('Steady') &&
-      schoolHtml.includes('Grind') &&
+    schoolHtml.includes('Study Harder') &&
+      schoolHtml.includes('0/3') &&
+      !schoolHtml.includes('Study Pace') &&
+      !schoolHtml.includes('>Coast<') &&
+      !schoolHtml.includes('>Steady<') &&
+      !schoolHtml.includes('>Grind<') &&
       schoolHtml.includes('Academic Probation:') &&
       schoolHtml.includes('Scholarship At Risk:'),
-    'SchoolScreen SSR renders Study Pace selector and Probation / Scholarship warnings'
+    'SchoolScreen SSR renders 3x/yr Study Harder control without Study Pace selector and shows Probation / Scholarship warnings'
+  );
+
+  const modalUnusedHtml = renderToStaticMarkup(
+    React.createElement(SchoolActivitiesModal, {
+      isOpen: true,
+      onClose: () => {},
+      character: probationUniChar,
+      onStudyHarder: () => {},
+      onSlackOff: () => {},
+      onAskForTutor: () => {},
+      onOpenDirectory: () => {},
+      onPracticeActivity: () => {},
+      onQuitActivity: () => {},
+      onOpenDropOut: () => {},
+    })
+  );
+  assert(
+    modalUnusedHtml.includes('Study (0/3)'),
+    'SchoolActivitiesModal SSR renders Study (0/3) when unused'
+  );
+
+  const maxedUniChar: CharacterProfile = {
+    ...probationUniChar,
+    education: {
+      ...probationUniChar.education,
+      yearActions: {
+        ...probationUniChar.education.yearActions,
+        studiedHard: true,
+        studyHarderCount: 3,
+      },
+    },
+  };
+  const modalMaxedHtml = renderToStaticMarkup(
+    React.createElement(SchoolActivitiesModal, {
+      isOpen: true,
+      onClose: () => {},
+      character: maxedUniChar,
+      onStudyHarder: () => {},
+      onSlackOff: () => {},
+      onAskForTutor: () => {},
+      onOpenDirectory: () => {},
+      onPracticeActivity: () => {},
+      onQuitActivity: () => {},
+      onOpenDropOut: () => {},
+    })
+  );
+  assert(
+    modalMaxedHtml.includes('Max (3/3)'),
+    'SchoolActivitiesModal SSR renders Max (3/3) when 3 sessions are used'
   );
 
   const fundingHtml = renderToStaticMarkup(
@@ -548,7 +719,7 @@ console.log('--- STARTING EDUCATION SERVICE TESTS ---');
   const lowYear1Char: CharacterProfile = {
     ...enrolled.character,
     stats: { ...enrolled.character.stats, smarts: 20 },
-    education: { ...enrolled.character.education, grades: 42, studyPace: 'coast' },
+    education: { ...enrolled.character.education, grades: 42 },
   };
   const yr1Step = progressEducationForYear(lowYear1Char, 19);
   const probChar: CharacterProfile = { ...lowYear1Char, age: 19, education: yr1Step.education };

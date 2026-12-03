@@ -11,7 +11,6 @@ import type {
   ProfessionalSchoolTemplate,
   SchoolHistoryEntry,
   SchoolMilestoneNotice,
-  StudyPace,
   TuitionFunding,
   UniversityMajor,
   UniversityProfile,
@@ -65,69 +64,18 @@ export const SCHOLARSHIP_UPKEEP_THRESHOLDS: Partial<Record<TuitionFunding, numbe
   scholarship_athletic: 68,
 };
 
-export interface StudyPaceMeta {
-  id: StudyPace;
-  label: string;
-  shortDesc: string;
-  gradeDelta: number;
-  smartsBonus: number;
-  happinessDeltaByStage: {
-    elementary: number;
-    middle_school: number;
-    high_school: number;
-    university: number;
-    professional_school: number;
-  };
-  higherEdHealthDelta: number;
-}
+export const MAX_STUDY_HARDER_PER_YEAR = 3;
 
-export const STUDY_PACE_META: Record<StudyPace, StudyPaceMeta> = {
-  coast: {
-    id: 'coast',
-    label: 'Coast',
-    shortDesc: '-3% grades/yr • +2 Happy (light effort)',
-    gradeDelta: -3,
-    smartsBonus: 0,
-    happinessDeltaByStage: {
-      elementary: 2,
-      middle_school: 2,
-      high_school: 2,
-      university: 2,
-      professional_school: 2,
-    },
-    higherEdHealthDelta: 0,
-  },
-  steady: {
-    id: 'steady',
-    label: 'Steady',
-    shortDesc: 'Balanced pace • steady focus, mild fatigue',
-    gradeDelta: 0,
-    smartsBonus: 0,
-    happinessDeltaByStage: {
-      elementary: 0,
-      middle_school: 0,
-      high_school: -1,
-      university: -2,
-      professional_school: -3,
-    },
-    higherEdHealthDelta: 0,
-  },
-  grind: {
-    id: 'grind',
-    label: 'Grind',
-    shortDesc: '+5% grades/yr • +1 Smarts • drains Happy/Health',
-    gradeDelta: 5,
-    smartsBonus: 1,
-    happinessDeltaByStage: {
-      elementary: -4,
-      middle_school: -5,
-      high_school: -5,
-      university: -7,
-      professional_school: -8,
-    },
-    higherEdHealthDelta: -2,
-  },
-};
+export function getStudyHarderCount(yearActions?: YearlyStudentActions | null): number {
+  if (!yearActions) return 0;
+  if (
+    typeof yearActions.studyHarderCount === 'number' &&
+    Number.isFinite(yearActions.studyHarderCount)
+  ) {
+    return Math.max(0, Math.min(MAX_STUDY_HARDER_PER_YEAR, Math.floor(yearActions.studyHarderCount)));
+  }
+  return yearActions.studiedHard ? 1 : 0;
+}
 
 export interface AcademicWorkloadSummary {
   stageRigor: number;
@@ -136,16 +84,6 @@ export interface AcademicWorkloadSummary {
   clubDrag: number;
   passingThreshold: number | null;
   scholarshipUpkeepThreshold: number | null;
-}
-
-export function setStudyPace(character: CharacterProfile, pace: StudyPace): CharacterProfile {
-  return {
-    ...character,
-    education: {
-      ...character.education,
-      studyPace: pace,
-    },
-  };
 }
 
 export function getAcademicWorkloadSummary(character: CharacterProfile): AcademicWorkloadSummary {
@@ -212,6 +150,7 @@ export function getAcademicWorkloadSummary(character: CharacterProfile): Academi
 export function createEmptyYearActions(): YearlyStudentActions {
   return {
     studiedHard: false,
+    studyHarderCount: 0,
     slackedOff: false,
     askedForTutor: false,
   };
@@ -236,7 +175,6 @@ export function createInitialEducation(): EducationProfile {
     university: null,
     professionalSchool: null,
     studentDebt: 0,
-    studyPace: 'steady',
     academicProbationYears: 0,
     scholarshipWarningIssued: false,
   };
@@ -250,59 +188,54 @@ type AcademicProgressStage =
   | 'professional_school';
 
 /**
- * Computes annual grade evolution and Study Pace stat effects based on school stage,
- * major/program rigor, student Smarts, active effort, and concurrent job/club workload.
+ * Computes annual grade decay based on school stage, major/program rigor,
+ * student Smarts, and concurrent job/club workload. Players must use Study Harder
+ * to maintain or raise their grades each year.
  */
 function computeAnnualAcademicProgress(
   character: CharacterProfile,
   stage: AcademicProgressStage
-): { nextGrades: number; paceEffects: StatEffects } {
+): { nextGrades: number } {
   const edu = character.education;
   const smarts = character.stats.smarts;
-  const pace: StudyPace = edu.studyPace ?? 'steady';
-  const paceMeta = STUDY_PACE_META[pace];
-  const studiedBonus = edu.yearActions.studiedHard ? 3 : 0;
-  const smartsOffset = Math.max(-4, Math.min(2, Math.round((smarts - 65) * 0.08)));
+  const smartsOffset = Math.max(-2, Math.min(2, Math.round((smarts - 65) * 0.08)));
 
   let rawGradeDelta = 0;
 
   if (stage === 'elementary') {
-    const capTarget = Math.min(82, Math.round(smarts * 0.72 + 18));
-    const targetPull = Math.round((capTarget - edu.grades) * 0.18);
-    rawGradeDelta = targetPull + paceMeta.gradeDelta + studiedBonus + randomInt(-3, 3);
+    rawGradeDelta = Math.min(-2, -4 + smartsOffset + randomInt(-1, 1));
   } else if (stage === 'middle_school') {
-    rawGradeDelta = -3 + smartsOffset + paceMeta.gradeDelta + studiedBonus + randomInt(-2, 2);
+    rawGradeDelta = Math.min(-3, -5 + smartsOffset + randomInt(-1, 1));
   } else {
     const workload = getAcademicWorkloadSummary(character);
-    const baseDrag =
-      stage === 'high_school'
-        ? -5
-        : stage === 'university'
-          ? -(6 + (workload.stageRigor || 1))
-          : -(7 + (workload.stageRigor || 2));
-
-    rawGradeDelta =
-      baseDrag +
-      smartsOffset +
-      paceMeta.gradeDelta +
-      studiedBonus -
-      workload.jobDrag -
-      workload.clubDrag +
-      randomInt(-2, 2);
+    if (stage === 'high_school') {
+      rawGradeDelta = Math.min(
+        -3,
+        -6 + smartsOffset - workload.jobDrag - workload.clubDrag + randomInt(-1, 1)
+      );
+    } else if (stage === 'university') {
+      rawGradeDelta = Math.min(
+        -5,
+        -(7 + (workload.stageRigor || 1)) +
+          smartsOffset -
+          workload.jobDrag -
+          workload.clubDrag +
+          randomInt(-1, 1)
+      );
+    } else {
+      rawGradeDelta = Math.min(
+        -6,
+        -(8 + (workload.stageRigor || 2)) +
+          smartsOffset -
+          workload.jobDrag -
+          workload.clubDrag +
+          randomInt(-1, 1)
+      );
+    }
   }
-
-  const isHigherEd = stage === 'university' || stage === 'professional_school';
-  const paceEffects: StatEffects = {
-    happiness: paceMeta.happinessDeltaByStage[stage],
-    ...(paceMeta.smartsBonus > 0 ? { smarts: paceMeta.smartsBonus } : {}),
-    ...(isHigherEd && paceMeta.higherEdHealthDelta !== 0
-      ? { health: paceMeta.higherEdHealthDelta }
-      : {}),
-  };
 
   return {
     nextGrades: clamp(edu.grades + rawGradeDelta),
-    paceEffects,
   };
 }
 
@@ -581,7 +514,6 @@ export function progressEducationForYear(
 
     const newSchoolName = generateSchoolName(character.city, 'middle_school');
     const gradeStep = computeAnnualAcademicProgress(character, 'elementary');
-    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
       gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
@@ -642,7 +574,6 @@ export function progressEducationForYear(
 
     const newSchoolName = generateSchoolName(character.city, 'high_school');
     const gradeStep = computeAnnualAcademicProgress(character, 'middle_school');
-    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
       gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
@@ -690,7 +621,6 @@ export function progressEducationForYear(
   if (nextAge === 18 && edu.currentStage === 'high_school') {
     const prevConfig = SCHOOL_STAGE_CONFIG.high_school;
     const gradeStep = computeAnnualAcademicProgress(character, 'high_school');
-    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const finalGrades = clamp(
       gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
@@ -747,7 +677,6 @@ export function progressEducationForYear(
   if (edu.currentStage === 'university' && edu.university) {
     const uni = edu.university;
     const gradeStep = computeAnnualAcademicProgress(character, 'university');
-    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
       gradeStep.nextGrades + (combinedEffects.grades ?? 0)
     );
@@ -960,7 +889,6 @@ export function progressEducationForYear(
   if (edu.currentStage === 'professional_school' && edu.professionalSchool) {
     const prof = edu.professionalSchool;
     const gradeStep = computeAnnualAcademicProgress(character, 'professional_school');
-    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
       gradeStep.nextGrades + (combinedEffects.grades ?? 0)
     );
@@ -1177,7 +1105,6 @@ export function progressEducationForYear(
     const yearInStage = nextAge - config.startAge + 1;
     const gradeLevelLabel = config.gradeLabelsByAge[nextAge] || edu.gradeLevelLabel;
     const gradeStep = computeAnnualAcademicProgress(character, stageKey);
-    combinedEffects = mergeStatEffects(combinedEffects, gradeStep.paceEffects);
     const nextGrades = clamp(
       gradeStep.nextGrades + (combinedEffects.grades ?? 0) - missedPenalty
     );
@@ -1186,7 +1113,7 @@ export function progressEducationForYear(
         (combinedEffects.popularity ?? 0)
     );
 
-    if (nextGrades < 50 && !edu.yearActions.studiedHard) {
+    if (nextGrades < 50 && getStudyHarderCount(edu.yearActions) === 0) {
       events.push({
         id: createId(),
         age: nextAge,
@@ -1333,7 +1260,7 @@ export function getSchoolMilestoneNotice(
         edu.professionalSchool?.schoolName ||
         'Higher Education',
       gradeLevel: edu.gradeLevelLabel || 'Academic Probation',
-      description: `Your average (${edu.grades}%) slipped below the ${passingMin}% minimum passing standard. Raise your grades before next Age Up (Study Harder, Ask for Tutor, or switch Study Pace to Grind) or you will be dismissed without a degree!`,
+      description: `Your average (${edu.grades}%) slipped below the ${passingMin}% minimum passing standard. Raise your grades before next Age Up (use Study Harder up to 3x/yr or Ask for a Tutor) or you will be dismissed without a degree!`,
       icon: '⚠️',
       grades: edu.grades,
       popularity: edu.popularity,
@@ -1419,20 +1346,36 @@ export interface StudentActionResult {
 }
 
 /**
- * 1. Study Harder: Boosts Grades (+6% to +12%) and Smarts (+1 to +3),
- * with slight study stress (-3 to -5 Happiness). 1x per year.
+ * 1. Study Harder: Boosts Grades (+4% to +6%) and Smarts (+1),
+ * with slight study stress (-2 to -3 Happiness, +3 Stress). Up to 3x per year.
  */
 export function performStudyHarder(character: CharacterProfile): StudentActionResult {
   const { education: edu, age, birthYear } = character;
+  const currentCount = getStudyHarderCount(edu.yearActions);
+
+  if (currentCount >= MAX_STUDY_HARDER_PER_YEAR) {
+    return {
+      character,
+      outcome: {
+        title: 'Study Limit Reached',
+        subtitle: `${edu.schoolName || 'School'} • ${MAX_STUDY_HARDER_PER_YEAR}/${MAX_STUDY_HARDER_PER_YEAR} Used`,
+        message: 'You have already studied harder 3 times this year. Age up to start a new school year before studying again.',
+        icon: '📚',
+        appliedEffects: {},
+      },
+    };
+  }
+
+  const nextCount = currentCount + 1;
 
   const rawEffects: StatEffects = {
-    grades: randomInt(6, 10),
-    smarts: randomInt(1, 2),
-    happiness: -randomInt(4, 6),
-    stress: 6,
+    grades: randomInt(4, 6),
+    smarts: 1,
+    happiness: -randomInt(2, 3),
+    stress: 3,
   };
 
-  const narratives: Record<ActiveSchoolStage | 'university', string[]> = {
+  const narratives: Record<ActiveSchoolStage | 'university' | 'professional_school', string[]> = {
     elementary: [
       'You spent extra afternoon hours practicing spelling words and reading storybooks. Your teacher put a gold star on your notebook!',
       'You double-checked all your math worksheets and finished your reading log ahead of everyone else in class.',
@@ -1449,13 +1392,18 @@ export function performStudyHarder(character: CharacterProfile): StudentActionRe
       'You camped out in the university library with espresso and lecture slides, mastering every topic before finals week!',
       'You attended professor office hours, completed extra lab assignments, and aced your midterms!',
     ],
+    professional_school: [
+      'You drilled board-exam practice questions and late-night case briefs until every protocol clicked.',
+      'You stayed after seminar to dissect dense reference manuals and sharpen your exam readiness.',
+    ],
   };
 
-  const stageKey: ActiveSchoolStage | 'university' =
+  const stageKey: ActiveSchoolStage | 'university' | 'professional_school' =
     edu.currentStage === 'elementary' ||
     edu.currentStage === 'middle_school' ||
     edu.currentStage === 'high_school' ||
-    edu.currentStage === 'university'
+    edu.currentStage === 'university' ||
+    edu.currentStage === 'professional_school'
       ? edu.currentStage
       : 'elementary';
 
@@ -1481,13 +1429,14 @@ export function performStudyHarder(character: CharacterProfile): StudentActionRe
         yearActions: {
           ...updated.education.yearActions,
           studiedHard: true,
+          studyHarderCount: nextCount,
         },
       },
       timeline: [...updated.timeline, journalEvent],
     },
     outcome: {
       title: 'Studied Harder!',
-      subtitle: `${edu.schoolName || 'School'} • ${edu.gradeLevelLabel || ''}`,
+      subtitle: `${edu.schoolName || 'School'} • Session ${nextCount} of ${MAX_STUDY_HARDER_PER_YEAR}`,
       message,
       icon: '📖',
       appliedEffects: applied,
@@ -2660,7 +2609,6 @@ export function enrollInUniversity(
         activities: [],
         university: universityProfile,
         studentDebt: updated.education.studentDebt + initialYearDebt,
-        studyPace: updated.education.studyPace ?? 'steady',
         academicProbationYears: 0,
         scholarshipWarningIssued: false,
       },
@@ -2998,7 +2946,6 @@ export function enrollInProfessionalSchool(
         activities: [],
         professionalSchool: profProfile,
         studentDebt: updated.education.studentDebt + initialYearDebt,
-        studyPace: updated.education.studyPace ?? 'steady',
         academicProbationYears: 0,
         scholarshipWarningIssued: false,
       },

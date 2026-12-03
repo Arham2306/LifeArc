@@ -155,7 +155,7 @@ export function performMindBodyAction(
 
   const statEffects = { ...action.effects };
   let strained = false;
-  if (actionId === 'gym_workout' && usedThisYear === 1) {
+  if (actionId === 'gym_workout' && usedThisYear >= 1) {
     if (rng() < GYM_SECOND_SESSION_STRAIN_CHANCE) {
       strained = true;
       statEffects.health =
@@ -183,7 +183,7 @@ export function performMindBodyAction(
           : '';
 
   const summary = strained
-    ? `You pushed through a second Gym Workout this year and pulled a muscle (${GYM_SECOND_SESSION_STRAIN_HEALTH_PENALTY} extra Health impact).${feeNote}`
+    ? `You pushed through an extra Gym Workout this year and pulled a muscle (${GYM_SECOND_SESSION_STRAIN_HEALTH_PENALTY} extra Health impact).${feeNote}`
     : `${action.description}${feeNote}`;
 
   const eventCategory: LifeEvent['category'] =

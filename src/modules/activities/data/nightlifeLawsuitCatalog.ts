@@ -9,7 +9,7 @@ import type {
 
 export const CLUBBING_MIN_AGE = 18;
 export const CLUBBING_ENTRY_FEE = 80;
-export const MAX_CLUBBING_PER_YEAR = 2;
+export const MAX_CLUBBING_PER_YEAR = 3;
 export const CLUBBING_SELF_DEFENSE_THRESHOLD = 48;
 
 export const ADDICTION_CATALOG: readonly AddictionTemplate[] = [

@@ -145,12 +145,22 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
     'Walk/Jog awards +3 Health, +1 Happiness, and -4 Stress'
   );
   assert(
-    !performMindBodyAction(walkRes.character, 'walk_jog').succeeded,
-    'Walk/Jog enforces 1x/year cap'
+    getRemainingActivityUses(walkRes.character, 'walk_jog') === 2,
+    'Remaining uses for Walk/Jog drops from 3 to 2 after first completion'
+  );
+  const walkRes2 = performMindBodyAction(walkRes.character, 'walk_jog');
+  assert(
+    walkRes2.succeeded && getRemainingActivityUses(walkRes2.character, 'walk_jog') === 1,
+    'Walk/Jog succeeds a 2nd time with 1 use remaining'
+  );
+  const walkRes3 = performMindBodyAction(walkRes2.character, 'walk_jog');
+  assert(
+    walkRes3.succeeded && getRemainingActivityUses(walkRes3.character, 'walk_jog') === 0,
+    'Walk/Jog succeeds a 3rd time and drops remaining uses to 0'
   );
   assert(
-    getRemainingActivityUses(walkRes.character, 'walk_jog') === 0,
-    'Remaining uses for Walk/Jog drops to 0 after completion'
+    !performMindBodyAction(walkRes3.character, 'walk_jog').succeeded,
+    'Walk/Jog enforces 3x/year cap on 4th attempt'
   );
 
   const minorKarate = trainMartialArt(kidAge8, 'karate');
@@ -241,9 +251,16 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
       strained2.character.stats.health === workout1.character.stats.health + 3,
     '2nd gym session in a year with rng=0.05 triggers mild strain (+6 - 3 = +3 net Health)'
   );
+  const session3 = performMindBodyAction(strained2.character, 'gym_workout', () => 0.5);
   assert(
-    !performMindBodyAction(strained2.character, 'gym_workout').succeeded,
-    '3rd gym workout in the same year is blocked'
+    session3.succeeded &&
+      session3.character.stats.health === strained2.character.stats.health + 6 &&
+      getRemainingActivityUses(session3.character, 'gym_workout') === 0,
+    '3rd gym session in the same year succeeds and reaches 3/3 annual cap'
+  );
+  assert(
+    !performMindBodyAction(session3.character, 'gym_workout').succeeded,
+    '4th gym workout in the same year is blocked'
   );
 
   // Without strain (rng=0.5)
@@ -294,20 +311,20 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
     'Training a discipline already at Black Belt is blocked'
   );
 
-  // Train 4 additional disciplines to reach 100 self-defense (2/yr max cap check included)
+  // Train 4 additional disciplines to reach 100 self-defense (3/yr max cap check included)
   const j1 = trainMartialArt(fighter, 'judo');
   const j2 = trainMartialArt(j1.character, 'jiu_jitsu');
-  assert(j1.succeeded && j2.succeeded, 'Can train 2 distinct martial arts in one year');
+  const m1 = trainMartialArt(j2.character, 'muay_thai');
+  assert(j1.succeeded && j2.succeeded && m1.succeeded, 'Can train 3 distinct martial arts in one year');
   assert(
-    getRemainingMartialArtsSessionsThisYear(j2.character) === 0 &&
-      !trainMartialArt(j2.character, 'muay_thai').succeeded,
-    'Cannot train a 3rd martial arts discipline in the same year'
+    getRemainingMartialArtsSessionsThisYear(m1.character) === 0 &&
+      !trainMartialArt(m1.character, 'taekwondo').succeeded,
+    'Cannot train a 4th martial arts discipline in the same year'
   );
 
-  const nextYear = { ...j2.character, age: j2.character.age + 1 };
-  const m1 = trainMartialArt(nextYear, 'muay_thai');
-  const t1 = trainMartialArt(m1.character, 'taekwondo');
-  assert(m1.succeeded && t1.succeeded, 'Remaining 2 disciplines succeed in following year');
+  const nextYear = { ...m1.character, age: m1.character.age + 1 };
+  const t1 = trainMartialArt(nextYear, 'taekwondo');
+  assert(t1.succeeded, 'Remaining discipline succeeds in following year');
   assert(
     getSelfDefenseScore(t1.character) === 100,
     'Black Belt (84) + 4 extra disciplines (+16) caps Self-Defense score at 100'
@@ -324,20 +341,22 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
     'Untouched character activities remains undefined across ageUpCharacter'
   );
 
-  // Active Mediterranean diet + Gym Pass on ageUpCharacter
+  // Active Mediterranean diet + 3/3 Walk/Jog on ageUpCharacter
   let activeChar = makeCharacter({ age: 25, cash: 2000, bankBalance: 10000 });
   activeChar = setCharacterDiet(activeChar, 'mediterranean').character;
   activeChar = performMindBodyAction(activeChar, 'walk_jog').character;
+  activeChar = performMindBodyAction(activeChar, 'walk_jog').character;
+  activeChar = performMindBodyAction(activeChar, 'walk_jog').character;
   assert(
     getRemainingActivityUses(activeChar, 'walk_jog') === 0,
-    'Walk/Jog used once before Age Up'
+    'Walk/Jog used 3/3 times before Age Up'
   );
 
   const cashBefore = activeChar.cash;
   const agedActive = ageUpCharacter(activeChar);
   assert(
-    getRemainingActivityUses(agedActive, 'walk_jog') === 1,
-    'Annual activity cooldowns reset on Age Up'
+    getRemainingActivityUses(agedActive, 'walk_jog') === 3,
+    'Annual activity cooldowns reset to 3/3 on Age Up'
   );
   assert(
     agedActive.activities?.diet === 'mediterranean' &&
@@ -472,9 +491,16 @@ function makeIncarceratedCharacter(age = 24): CharacterProfile {
       screenAdultHtml.includes('Dojo') &&
       screenAdultHtml.includes('Diets') &&
       screenAdultHtml.includes('Mind &amp; Body Routines') &&
+      screenAdultHtml.includes('Walk / Jog') &&
+      screenAdultHtml.includes('Get fresh air with a brisk neighborhood run or morning walk.') &&
+      screenAdultHtml.includes('<button') &&
+      !screenAdultHtml.includes('Do Activity') &&
+      !screenAdultHtml.includes('+3 Health') &&
+      !screenAdultHtml.includes('1/1 left') &&
+      !screenAdultHtml.includes('/3 left') &&
       !screenAdultHtml.includes('Martial Arts Dojo') &&
       !screenAdultHtml.includes('sm:grid-cols-'),
-    'ActivitiesScreen mind_body defaults to Routines list view with Dojo/Diets sub-tabs'
+    'ActivitiesScreen mind_body renders simplified clickable routine rows without stat badges, usage counts, or Do Activity buttons'
   );
 
   const screenDojoHtml = renderToStaticMarkup(

@@ -9,7 +9,7 @@ import {
   isCurrentlyIncarcerated,
   isOnProbation,
 } from '../../crime/services/crimeSelectors';
-import type { SchoolStage, StudyPace } from '../../education/types';
+import type { SchoolStage } from '../../education/types';
 
 export type StressTierId = 'calm' | 'strained' | 'high' | 'burnout';
 
@@ -32,7 +32,6 @@ export interface StressYearContext {
   nextAge: number;
   isIncarceratedForYear: boolean;
   isUnhoused: boolean;
-  studyPace: StudyPace;
   educationStage: SchoolStage;
   hasAcademicProbation: boolean;
   hasActiveJob: boolean;
@@ -164,46 +163,23 @@ export function computeStressDrivers(
   const isEnrolled = SCHOOL_STAGES.has(context.educationStage);
   const isHigherEd = HIGHER_ED_STAGES.has(context.educationStage);
   if (isEnrolled) {
-    if (context.studyPace === 'grind') {
-      const grindDelta = isHigherEd
-        ? 14
-        : context.educationStage === 'high_school'
-          ? 10
-          : context.educationStage === 'middle_school'
-            ? 6
-            : 4;
+    const courseworkDelta = isHigherEd
+      ? 8
+      : context.educationStage === 'high_school'
+        ? 5
+        : context.educationStage === 'middle_school'
+          ? 2
+          : 0;
+    if (courseworkDelta > 0) {
       drivers.push({
-        id: 'study_grind',
-        label: isHigherEd ? 'Grind Study Pace (Higher Ed)' : 'Grind Study Pace',
-        delta: grindDelta,
+        id: 'school_coursework',
+        label: isHigherEd
+          ? 'University / Grad Coursework'
+          : context.educationStage === 'high_school'
+            ? 'High School Coursework'
+            : 'Middle School Coursework',
+        delta: courseworkDelta,
         category: 'pressure',
-      });
-    } else if (context.studyPace === 'steady') {
-      const steadyDelta = isHigherEd
-        ? 8
-        : context.educationStage === 'high_school'
-          ? 5
-          : context.educationStage === 'middle_school'
-            ? 2
-            : 0;
-      if (steadyDelta > 0) {
-        drivers.push({
-          id: 'study_steady',
-          label: isHigherEd
-            ? 'University / Grad Coursework'
-            : context.educationStage === 'high_school'
-              ? 'High School Coursework'
-              : 'Middle School Coursework',
-          delta: steadyDelta,
-          category: 'pressure',
-        });
-      }
-    } else if (context.studyPace === 'coast') {
-      drivers.push({
-        id: 'study_coast',
-        label: 'Coasting Study Pace',
-        delta: -2,
-        category: 'relief',
       });
     }
 
@@ -516,7 +492,6 @@ export function getStressBreakdown(character: CharacterProfile): {
     nextAge: character.age + 1,
     isIncarceratedForYear: isCurrentlyIncarcerated(character),
     isUnhoused: character.housing?.arrangement === 'unhoused',
-    studyPace: character.education?.studyPace ?? 'steady',
     educationStage: character.education?.currentStage ?? 'none',
     hasAcademicProbation: (character.education?.academicProbationYears ?? 0) > 0,
     hasActiveJob: Boolean(character.career?.currentJob),

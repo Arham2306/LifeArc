@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StressBreakdownModal } from '../../../components/game/StressBreakdownModal';
 import { VitalityCard } from '../../../components/game/VitalityCard';
+import { ActionOutcomeModal } from '../../../components/ui/ActionOutcomeModal';
 import { isStatDeltaBeneficial } from '../../../constants/stats';
 import type { CharacterProfile } from '../../../types/game';
 import { ActivitiesScreen } from '../../activities/components/ActivitiesScreen';
@@ -171,7 +172,6 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     education: {
       ...createInitialEducation(),
       currentStage: 'elementary',
-      studyPace: 'grind',
       grades: 80,
     },
   });
@@ -179,7 +179,6 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     nextAge: 9,
     isIncarceratedForYear: false,
     isUnhoused: true, // extreme test fixture to ensure cap holds
-    studyPace: 'grind',
     educationStage: 'elementary',
     hasAcademicProbation: false,
     hasActiveJob: false,
@@ -215,7 +214,6 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     education: {
       ...createInitialEducation(),
       currentStage: 'university',
-      studyPace: 'grind',
       grades: 75,
       studentDebt: 60000,
       academicProbationYears: 1,
@@ -250,9 +248,9 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
   const breakdown = getStressBreakdown(hustler);
   assert(breakdown.projectedAnnualDelta > 15, 'overloaded hustler has high positive stress delta');
   assert(
-    breakdown.drivers.some((d) => d.id === 'study_grind') &&
+    breakdown.drivers.some((d) => d.id === 'school_coursework') &&
       breakdown.drivers.some((d) => d.id === 'working_student'),
-    'breakdown identifies grind pace and working student load',
+    'breakdown identifies higher ed coursework and working student load',
   );
 
   const aged = ageUpCharacter(hustler);
@@ -547,16 +545,25 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
       },
     },
   });
-  const studied = performStudyHarder(student);
-  assert(studied.character.stats.stress === 36, 'performStudyHarder adds +6 Stress');
-  const dropped = performDropOut(studied.character);
-  assert(dropped.character.stats.stress === 26, 'performDropOut relieves -10 Stress');
+  const studied1 = performStudyHarder(student);
+  assert(studied1.character.stats.stress === 33, 'performStudyHarder adds +3 Stress per click');
+  const studied2 = performStudyHarder(studied1.character);
+  const studied3 = performStudyHarder(studied2.character);
+  assert(studied3.character.stats.stress === 39, '3 Study Harder clicks add +9 Stress total');
+  const studied4Blocked = performStudyHarder(studied3.character);
+  assert(
+    studied4Blocked.character.stats.stress === 39 &&
+      studied4Blocked.outcome.title === 'Study Limit Reached',
+    '4th Study Harder click in same year is blocked without adding Stress',
+  );
+  const dropped = performDropOut(studied3.character);
+  assert(dropped.character.stats.stress === 29, 'performDropOut relieves -10 Stress');
 
   const prep = takeAcademicPrepCourse({
     ...dropped.character,
     education: { ...dropped.character.education, grades: 62 },
   });
-  assert(prep.ok && prep.character.stats.stress === 32, 'takeAcademicPrepCourse adds +6 Stress');
+  assert(prep.ok && prep.character.stats.stress === 35, 'takeAcademicPrepCourse adds +6 Stress');
 
   // Business actions & exit
   const ceoBase = makeCharacter({
@@ -790,8 +797,28 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
     })
   );
   assert(
-    mindBodyHtml.includes('-6 Stress') && mindBodyHtml.includes('-16 Stress'),
-    'ActivitiesScreen Mind & Body SSR renders Stress relief badges'
+    mindBodyHtml.includes('Meditate') &&
+      mindBodyHtml.includes('Therapy Session') &&
+      !mindBodyHtml.includes('-6 Stress') &&
+      !mindBodyHtml.includes('-16 Stress'),
+    'ActivitiesScreen Mind & Body SSR renders simplified rows without pre-click Stress badges'
+  );
+
+  const outcomeModalHtml = renderToStaticMarkup(
+    React.createElement(ActionOutcomeModal, {
+      isOpen: true,
+      onClose: () => {},
+      title: 'Therapy Session',
+      message: 'Structured counseling to work through emotional weight and stress.',
+      statEffects: { happiness: 4, stress: -16 },
+    })
+  );
+  assert(
+    outcomeModalHtml.includes('Happiness') &&
+      outcomeModalHtml.includes('>+4<') &&
+      outcomeModalHtml.includes('Stress') &&
+      outcomeModalHtml.includes('>-16<'),
+    'ActionOutcomeModal renders post-activity Happiness +4 and Stress -16 stat chips'
   );
 }
 
@@ -1158,7 +1185,6 @@ function makeCharacter(overrides: Partial<CharacterProfile> = {}): CharacterProf
       schoolName: 'State University',
       grades: 75,
       diplomas: ['High School Diploma'],
-      studyPace: 'steady',
       studentDebt: 15000,
       university: {
         universityName: 'State University',

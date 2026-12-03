@@ -126,23 +126,28 @@ function makePrisoner(age = 25): CharacterProfile {
       electric.character.bankBalance === 10000 &&
       electric.character.stats.happiness === 73 &&
       electric.character.stats.looks === 67 &&
-      getClubbingSessionsRemaining(electric.character) === 1,
-    'Electric Night Out charges $80 cash, boosts +8 Happiness / +2 Looks, and decrements annual limit'
+      getClubbingSessionsRemaining(electric.character) === 2,
+    'Electric Night Out charges $80 cash, boosts +8 Happiness / +2 Looks, and decrements annual limit (3 -> 2)'
   );
 
-  // Outcome 2: Social Connection (< 0.55)
+  // Outcome 2: Social Connection (< 0.55) + 3rd visit hits cap
   const social = goClubbing(electric.character, () => 0.4);
   assert(
     social.succeeded &&
       social.character.relationships.length === 1 &&
       social.character.relationships[0].stageMet === 'adulthood' &&
       social.character.relationships[0].role === 'Nightlife Friend' &&
-      getClubbingSessionsRemaining(social.character) === 0,
-    'Social Connection adds an adult Nightlife Friend and reaches 2x/yr clubbing cap'
+      getClubbingSessionsRemaining(social.character) === 1,
+    'Social Connection adds an adult Nightlife Friend with 1 clubbing visit left'
+  );
+  const thirdNight = goClubbing(social.character, () => 0.1);
+  assert(
+    thirdNight.succeeded && getClubbingSessionsRemaining(thirdNight.character) === 0,
+    '3rd clubbing visit succeeds and reaches 3x/yr clubbing cap'
   );
   assert(
-    !goClubbing(social.character, () => 0.1).succeeded,
-    '3rd clubbing visit in same year is blocked'
+    !goClubbing(thirdNight.character, () => 0.1).succeeded,
+    '4th clubbing visit in same year is blocked'
   );
 
   // Outcome 3: Bar Scuffle — untrained injury + nightlife_assault claim vs Black Belt defense
@@ -209,8 +214,8 @@ function makePrisoner(age = 25): CharacterProfile {
     tempt.succeeded &&
       tempt.temptation !== undefined &&
       tempt.character.cash === 920 &&
-      getClubbingSessionsRemaining(tempt.character) === 1,
-    'Vice Temptation returns temptation prompt while charging $80 entry and consuming 1 visit'
+      getClubbingSessionsRemaining(tempt.character) === 2,
+    'Vice Temptation returns temptation prompt while charging $80 entry and consuming 1 of 3 visits'
   );
 
   const declined = resolveViceTemptation(tempt.character, tempt.temptation!.addictionId, false);
